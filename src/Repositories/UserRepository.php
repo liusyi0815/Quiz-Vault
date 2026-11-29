@@ -8,7 +8,8 @@ use App\Core\Database;
 /** 所有與 users 資料表有關的 SQL 都在這裡（一律使用具名參數，不拼接字串） */
 final class UserRepository
 {
-    private const COLUMNS = 'user_id, username, email, password_hash, role, is_active, must_change_password';
+    private const COLUMNS = 'user_id, username, email, password_hash, role, is_active, must_change_password, approval_status';
+    private const ADMIN_COLUMNS = 'user_id, username, email, role, is_active, must_change_password, approval_status, application_note, applied_at, created_at';
 
     public function findById(int $id): ?array
     {
@@ -73,6 +74,10 @@ final class UserRepository
             $where[] = 'role = :role';
             $params['role'] = $f['role'];
         }
+        if (isset($f['approval_status'])) {
+            $where[] = 'approval_status = :approval';
+            $params['approval'] = $f['approval_status'];
+        }
         if (isset($f['is_active'])) {
             $where[] = 'is_active = :active';
             $params['active'] = $f['is_active'] ? 1 : 0;
@@ -86,7 +91,7 @@ final class UserRepository
         $count = $pdo->prepare('SELECT COUNT(*) FROM users' . $sql);
         $count->execute($params);
         $stmt = $pdo->prepare(
-            'SELECT user_id, username, email, role, is_active, must_change_password, created_at FROM users' . $sql
+            'SELECT ' . self::ADMIN_COLUMNS . ' FROM users' . $sql
             . ' ORDER BY user_id LIMIT ' . $limit . ' OFFSET ' . $offset
         );
         $stmt->execute($params);
@@ -96,7 +101,7 @@ final class UserRepository
     public function findForAdmin(int $id): ?array
     {
         $stmt = Database::connection()->prepare(
-            'SELECT user_id, username, email, role, is_active, must_change_password, created_at FROM users WHERE user_id = :id'
+            'SELECT ' . self::ADMIN_COLUMNS . ' FROM users WHERE user_id = :id'
         );
         $stmt->execute(['id' => $id]);
         return $stmt->fetch() ?: null;
@@ -105,7 +110,7 @@ final class UserRepository
     /** 鎖住這位使用者那一列（transaction 內） */
     public function lockById(int $id): ?array
     {
-        $stmt = Database::connection()->prepare('SELECT user_id, role, is_active FROM users WHERE user_id = :id FOR UPDATE');
+        $stmt = Database::connection()->prepare('SELECT user_id, username, email, role, is_active, approval_status FROM users WHERE user_id = :id FOR UPDATE');
         $stmt->execute(['id' => $id]);
         return $stmt->fetch() ?: null;
     }
@@ -143,5 +148,36 @@ final class UserRepository
             'enrollments' => $one('SELECT COUNT(*) FROM course_enrollments WHERE user_id = :id'),
             'attempts'    => $one('SELECT COUNT(*) FROM exam_attempts WHERE user_id = :id'),
         ];
+    }
+
+    // ---------------------------------------------------------------- F-23 老師申請與審核
+
+    /** 老師自行申請：建立 role=teacher、approval_status=pending 的帳號 */
+    public function createTeacherApplication(string $username, string $email, string $passwordHash, ?string $note): int
+    {
+        $pdo = Database::connection();
+        $pdo->prepare(
+            "INSERT INTO users (username, email, password_hash, role, approval_status, application_note, applied_at)
+             VALUES (:username, :email, :hash, 'teacher', 'pending', :note, NOW())"
+        )->execute(['username' => $username, 'email' => $email, 'hash' => $passwordHash, 'note' => $note]);
+        return (int) $pdo->lastInsertId();
+    }
+
+    /** 被退回的申請人重新申請：只有「被退回的老師」那一列會被更新，條件寫在 WHERE 裡 */
+    public function reapplyRejected(string $email, string $username, string $passwordHash, ?string $note): bool
+    {
+        $stmt = Database::connection()->prepare(
+            "UPDATE users SET username = :username, password_hash = :hash, application_note = :note,
+                    approval_status = 'pending', applied_at = NOW()
+              WHERE email = :email AND role = 'teacher' AND approval_status = 'rejected'"
+        );
+        $stmt->execute(['username' => $username, 'hash' => $passwordHash, 'note' => $note, 'email' => $email]);
+        return $stmt->rowCount() === 1;
+    }
+
+    public function setApprovalStatus(int $id, string $status): void
+    {
+        Database::connection()->prepare('UPDATE users SET approval_status = :s WHERE user_id = :id')
+            ->execute(['s' => $status, 'id' => $id]);
     }
 }

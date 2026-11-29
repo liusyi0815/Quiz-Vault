@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Core\Auth;
 use App\Core\Page;
 use App\Core\Request;
 use App\Core\Response;
@@ -31,7 +32,7 @@ final class TagController
     /** DELETE /tags/{tag_id}（只有管理員） */
     public function destroy(Request $request): Response
     {
-        $this->service->delete(Validator::id($request->params['tag_id'] ?? null));
+        $this->service->delete(Auth::id(), Validator::id($request->params['tag_id'] ?? null));
         return Response::noContent();
     }
 }

@@ -45,6 +45,7 @@
 | 方法 | 路徑 | 說明 | 權限 | 功能 |
 | --- | --- | --- | --- | --- |
 | POST | `/auth/register` | 學生註冊 | — | F-01 |
+| POST | `/auth/register-teacher` | 老師申請帳號（待審核，不會自動登入） | — | F-23 |
 | POST | `/auth/login` | 登入 | — | F-01 |
 | POST | `/auth/logout` | 登出 | 登入 | F-01 |
 | GET | `/me` | 目前使用者與 `csrf_token` | 登入 | F-02 |
@@ -80,7 +81,7 @@
 | PUT | `/questions/{question_id}` | 整題取代 | T*、A | F-06 |
 | PATCH | `/questions/{question_id}` | 部分更新（解析、難度、標籤、章節、`is_active`） | T*、A | F-06 |
 | DELETE | `/questions/{question_id}` | 軟刪除（`is_active = 0`） | T*、A | F-06 |
-| POST | `/questions/import` | CSV 匯入（`?dry_run=1` 為預覽） | T*、A | F-19 |
+| POST | `/questions/import` | 題目匯入（前端把 CSV 轉成 JSON 列；`?dry_run=1` 為預覽） | T*、A | F-19 |
 | GET | `/tags` | 標籤列表 | T、A | F-07 |
 | POST | `/tags` | 新增標籤 | T、A | F-07 |
 | DELETE | `/tags/{tag_id}` | 刪除標籤 | A | F-07 |
@@ -136,6 +137,13 @@
 | POST | `/admin/users` | 建立老師／管理員帳號 | A | F-17 |
 | PATCH | `/admin/users/{user_id}` | 改角色、停用／啟用 | A | F-17 |
 | POST | `/admin/users/{user_id}/reset-password` | 重設密碼，回傳臨時密碼（只顯示一次） | A | F-22 |
+| GET | `/admin/teacher-applications` | 待審核的老師申請（最早的在前） | A | F-23 |
+| POST | `/admin/teacher-applications/{user_id}/approve` | 核准 | A | F-23 |
+| POST | `/admin/teacher-applications/{user_id}/reject` | 退回（附原因） | A | F-23 |
+| GET | `/admin/teacher-reviews` | 審核歷史（`decision`、`user_id`） | A | F-23 |
+| GET | `/admin/audit-logs` | 操作紀錄（`action`、`actor_id`、`target_type`、`target_id`、`from`、`to`） | A | F-24 |
+| GET | `/admin/stats/overview` | 全站人數、內容與作答統計 | A | F-25 |
+| GET | `/admin/stats/daily-attempts` | 最近 N 天每日作答量（`days`，1～90，預設 14） | A | F-25 |
 | GET | `/health` | 服務與資料庫狀態 | — | F-21 |
 
 權限細節與「`T*` 的判定方式」見 [04 §2](04-behavior.md#2-角色與權限矩陣)。
@@ -683,6 +691,75 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 - `POST /admin/users`，body `{ "username", "email", "role": "teacher" | "admin" }` → `201`，`{ user, temp_password }`；`temp_password` 只出現這一次，帳號 `must_change_password = true`。email 重複 `409 EMAIL_TAKEN`。
 - `PATCH /admin/users/{id}`，body 至少有 `role` 或 `is_active`：對自己 `409 CANNOT_MODIFY_SELF`；最後一位管理員 `409 LAST_ADMIN`；歷史資料擋下的換角色 `409 ROLE_IN_USE`。
 
+### 3.22 M6 的實際行為
+
+**老師申請（F-23）**：`POST /auth/register-teacher`，body `{ username, email, password, application_note? }`（`application_note` 最多 255 字）→ `201`
+
+```json
+{ "data": { "status": "pending", "message": "申請已送出，管理員審核通過後就可以登入" } }
+```
+
+不會建立 session。Email 已被使用（申請中、已核准、學生）回 `409 EMAIL_TAKEN`；**被退回**的申請人用同一個 Email 可重新申請，回 `201`。登入結果：
+
+```json
+// 待審核
+{ "error": { "code": "ACCOUNT_PENDING", "message": "老師申請審核中，通過後就可以登入" } }
+// 被退回（details 帶原因，前端顯示給申請人）
+{ "error": { "code": "ACCOUNT_REJECTED", "message": "老師申請未通過",
+             "details": [{ "reason_code": "incomplete_info", "reason_note": "缺少任教單位" }] } }
+```
+
+**審核（F-23，管理員）**
+
+- `GET /admin/teacher-applications`：與 `GET /admin/users` 同樣的欄位（含 `application_note`、`applied_at`、`approval_status`），有分頁。
+- `POST /admin/teacher-applications/{user_id}/approve`（不需要 body）、`.../reject`，body `{ "reason_code": "incomplete_info" | "unverifiable_identity" | "duplicate_registration" | "other", "reason_note"?: "..." }`。選 `other` 時 `reason_note` 必填（`400`，`details[0].field = reason_note`）。成功回 `200`：
+
+```json
+{ "data": {
+    "user":   { "user_id": 31, "username": "冒煙老師", "role": "teacher", "approval_status": "rejected", "...": "..." },
+    "review": { "review_id": 7, "teacher": { "user_id": 31, "username": "冒煙老師", "email": "t@example.edu.tw" },
+                "admin": { "user_id": 1, "username": "系統管理員" }, "decision": "rejected",
+                "reason_code": "incomplete_info", "reason_note": "缺少任教單位", "created_at": "2026-11-28T12:30:00+08:00" } } }
+```
+
+- 找不到 → `404`；不是待審核的老師（已處理過、或是學生）→ `409 NOT_PENDING`。
+- `GET /admin/teacher-reviews?decision=approved|rejected&user_id=`：每筆是上面的 `review`，新的在前，有分頁。核准的 `reason_code`、`reason_note` 是 `null`。
+- `PATCH /admin/users/{id}` 對待審核或已退回的老師回 `409 REVIEW_REQUIRED`。`GET /admin/users?approval_status=` 可篩選。
+
+**操作紀錄（F-24）**：`GET /admin/audit-logs`，每筆：
+
+```json
+{ "log_id": 52, "actor": { "user_id": 1, "username": "系統管理員" }, "action": "user.update",
+  "target_type": "user", "target_id": 31,
+  "detail": { "email": "t@example.edu.tw", "changes": { "role": ["teacher", "admin"] } },
+  "ip": "127.0.0.1", "created_at": "2026-11-28T12:31:00+08:00" }
+```
+
+`meta` 除了分頁，還有 `actions`（目前可篩選的操作代碼清單）。`from`、`to` 是 ISO 8601。`detail` 依操作而不同：
+
+| action | target_type | detail |
+| --- | --- | --- |
+| `user.create` | user | `email`、`role` |
+| `user.update` | user | `email`、`changes`（`role`、`is_active` 的 `[變更前, 變更後]`） |
+| `user.reset_password` | user | `email` |
+| `teacher.approve` / `teacher.reject` | user | `email`、`reason_code`、`reason_note` |
+| `tag.delete` | tag | `name`、`question_count`（刪除前用在幾題） |
+
+**全站數據（F-25）**
+
+```json
+// GET /admin/stats/overview
+{ "data": {
+    "users":    { "students": 21, "teachers": 3, "admins": 1, "disabled": 0, "pending_teachers": 2 },
+    "content":  { "courses": 4, "questions": 40, "exams": { "draft": 1, "published": 4, "closed": 1 } },
+    "attempts": { "total": 39, "in_progress": 0, "submitted": 1, "graded": 38 } } }
+
+// GET /admin/stats/daily-attempts?days=7（由舊到新，沒有資料的日子是 0）
+{ "data": { "days": 7, "series": [ { "date": "2026-11-22", "started": 0, "submitted": 0 }, "..." ] } }
+```
+
+`days` 不是 1～90 的整數回 `400`。
+
 ## 4. 錯誤碼
 
 ### 4.1 通用
@@ -706,6 +783,10 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 | --- | --- | --- |
 | 401 | `INVALID_CREDENTIALS` | email 或密碼錯誤（不區分原因） |
 | 403 | `ACCOUNT_DISABLED` | 帳號已停用 |
+| 403 | `ACCOUNT_PENDING` | 老師申請還在審核中（密碼正確才會回這個） |
+| 403 | `ACCOUNT_REJECTED` | 老師申請被退回，`details` 帶 `reason_code`、`reason_note` |
+| 409 | `NOT_PENDING` | 這份申請不是待審核（已處理過，或對象不是老師） |
+| 409 | `REVIEW_REQUIRED` | 對象還在待審核或已被退回，不能用使用者管理修改，請先審核 |
 | 409 | `EMAIL_TAKEN` | email 已被使用 |
 | 400 | `WRONG_PASSWORD` | 修改密碼時舊密碼不正確 |
 | 409 | `LAST_ADMIN` | 不能停用或降級最後一位管理員 |
@@ -762,3 +843,24 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
   - 大家都看得到的資源（課程本身、章節）：沒有修改權限回 **403**。
   - 不公開的資源（修課名單、題庫、題目）：不是自己的一律回 **404**，避免洩漏資源是否存在；列表則只回自己的，別人的課程回空清單。
 - **409**：請求合法，但與資源目前狀態衝突（狀態機、唯一鍵、外鍵限制）。
+
+### 3.23 題目匯入（F-19）
+
+`POST /questions/import`（老師須為該課程老師；管理員可）；`?dry_run=1` 只預覽、不寫入。
+
+```json
+{
+  "course_id": 1,
+  "questions": [
+    { "row": 2, "chapter": "第一章", "type": "single", "content": "1+1=?", "difficulty": 1,
+      "explanation": "…", "tags": ["算術"],
+      "options": [ { "content": "1", "is_correct": false }, { "content": "2", "is_correct": true } ] }
+  ]
+}
+```
+
+- `row`：該題在 CSV 的列號，只用來回報錯誤（省略時為「第幾筆 + 1」）。`chapter` 用名稱，不分大小寫、忽略前後空白，沒有的章節自動建立。每題的欄位規則與 §3.2 相同。一次 1～200 題。
+- 預覽 `200`：`{ "dry_run": true, "total", "valid", "new_chapters": [], "errors": [ { "row", "field", "reason" } ] }`（`errors` 最多 100 筆；有錯誤時仍是 200）。
+- 正式匯入成功 `201`：`{ "dry_run": false, "imported", "new_chapters" }`。
+- 正式匯入有任何錯誤 `400 VALIDATION_FAILED`（`details` 的 `field` 形如 `第 3 列 content`，最多 50 筆），整批都不寫入。
+- 課程不存在或不是自己的課程 `404`；學生 `403`。

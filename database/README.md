@@ -2,7 +2,7 @@
 
 | 檔案 | 說明 |
 | --- | --- |
-| `schema.sql` | 建立資料庫 `quiz_system` 與 14 張資料表（會先 DROP 同名資料表，**開發用**） |
+| `schema.sql` | 建立資料庫 `quiz_system` 與 16 張資料表（會先 DROP 同名資料表，**開發用**） |
 | `seed_01_users_courses.sql` | **分階段 ①**：`users`（24 位）、`courses`（4 門） |
 | `seed_02_enroll_chapters_tags.sql` | 分階段 ②：`course_enrollments`、`chapters`、`tags` |
 | `seed_03_questions.sql` | 分階段 ③：`questions`、`question_options`、`question_tags` |
@@ -11,8 +11,9 @@
 | `seed_06_bookmarks.sql` | 分階段 ⑥：`bookmarks` |
 | `seed_exam_questions_only.sql` | **只補 `exam_questions`**（49 筆）：考卷 1~6 與題目 1~40 已存在、只缺這張表時使用 |
 | `seed_production.sql` | **正式環境用**：只建立一個管理員帳號（首次登入須改密碼），不含任何假資料 |
-| `seed.sql` | 開發 / 展示用完整測試資料：24 位使用者、4 門課、40 題、6 份考卷、39 次作答（會清空 14 張表後重建） |
+| `seed.sql` | 開發 / 展示用完整測試資料：24 位使用者、4 門課、40 題、6 份考卷、39 次作答（會清空 16 張表後重建） |
 | `migrations/001_add_must_change_password.sql` | 給已匯入舊版 schema 的資料庫補上 `users.must_change_password`（F-22）；重新匯入 `schema.sql` 也可 |
+| `migrations/002_m6_admin.sql` | 給已匯入 M5 以前 schema 的資料庫補上 `users.approval_status` 等欄位與 `teacher_reviews`、`audit_logs` 兩張表（M6）；重新匯入 `schema.sql` 也可。只能執行一次 |
 | `create_user.sql` | 建立網站用的低權限帳號 `quiz_app`（建議） |
 
 設計說明見 [docs/02-database.md](../docs/02-database.md)。
@@ -24,7 +25,7 @@
 2. 瀏覽器開啟 <http://localhost/phpmyadmin>。
 3. 左側**不要選任何資料庫**，點上方「**匯入**」→ 選擇 `database/schema.sql` → 按「**執行**」。
 4. 再匯入一次，選擇 `database/seed_01_users_courses.sql`（只有使用者與課程），或 `database/seed.sql`（完整資料）。
-5. 左側出現 `quiz_system`，裡面有 14 張資料表即成功。
+5. 左側出現 `quiz_system`，裡面有 16 張資料表即成功。
 6. （建議）到「SQL」頁籤貼上 `create_user.sql` 的內容執行，並把密碼改掉。
 
 > 匯入檔案大小限制預設為 2 MB，`seed.sql` 約 100 KB，沒有問題。

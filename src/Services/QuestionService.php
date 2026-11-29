@@ -7,6 +7,7 @@ use App\Core\Database;
 use App\Core\Page;
 use App\Core\Validator;
 use App\Repositories\ChapterRepository;
+use App\Repositories\CourseRepository;
 use App\Repositories\QuestionRepository;
 use App\Repositories\TagRepository;
 use App\Serializers\QuestionSerializer;
@@ -19,6 +20,7 @@ final class QuestionService
         private readonly QuestionRepository $questions = new QuestionRepository(),
         private readonly ChapterRepository $chapters = new ChapterRepository(),
         private readonly TagRepository $tags = new TagRepository(),
+        private readonly CourseRepository $courses = new CourseRepository(),
     ) {
     }
 
@@ -70,6 +72,95 @@ final class QuestionService
         });
 
         return $this->get($user, $id);
+    }
+
+    /**
+     * F-19 題目匯入。前端把 CSV 轉成 JSON 列後送來：
+     *   { course_id, questions: [{ row, chapter, type, content, difficulty, explanation, options:[{content,is_correct}], tags }] }
+     * dry_run：只回傳預覽（總數、有錯的列、會新增的章節），不寫入。
+     * 正式匯入：整批在同一個 transaction，任何一列有錯就整批不寫入（400，details 列出每個錯誤）。
+     * 章節用「名稱」對應（不分大小寫），課程裡沒有的章節會自動建立。
+     */
+    public function import(array $user, array $input, bool $dryRun): array
+    {
+        $v = Validator::validate($input, ['course_id' => 'required|int|min:1', 'questions' => 'required|array']);
+        $course = $this->courses->findById($v['course_id']) ?? throw AppException::notFound('找不到這門課程');
+        AccessPolicy::assertManageCourse($user, $course, hide: true);
+
+        $rows = array_values($v['questions']);
+        if ($rows === [] || count($rows) > 200) {
+            throw AppException::validation([['field' => 'questions', 'reason' => '一次要匯入 1 到 200 題']]);
+        }
+
+        $errors = [];
+        $items = [];
+        foreach ($rows as $i => $r) {
+            $rowNo = is_array($r) && isset($r['row']) && is_int($r['row']) ? $r['row'] : $i + 2;
+            if (!is_array($r)) {
+                $errors[] = ['row' => $rowNo, 'field' => '', 'reason' => '格式不正確'];
+                continue;
+            }
+            $chapter = is_string($r['chapter'] ?? null) ? trim($r['chapter']) : '';
+            if ($chapter === '' || mb_strlen($chapter) > 100) {
+                $errors[] = ['row' => $rowNo, 'field' => 'chapter', 'reason' => '章節名稱必填，且不可超過 100 個字元'];
+            }
+            try {
+                $n = QuestionInput::normalize([
+                    'chapter_id' => 1,
+                    'type' => $r['type'] ?? null, 'content' => $r['content'] ?? null,
+                    'difficulty' => $r['difficulty'] ?? null, 'explanation' => $r['explanation'] ?? null,
+                    'options' => $r['options'] ?? [], 'tags' => $r['tags'] ?? [],
+                ]);
+                $items[] = ['row' => $rowNo, 'chapter' => $chapter, 'n' => $n];
+            } catch (AppException $e) {
+                foreach ($e->details ?: [['field' => '', 'reason' => $e->getMessage()]] as $d) {
+                    $errors[] = ['row' => $rowNo, 'field' => (string) ($d['field'] ?? ''), 'reason' => (string) ($d['reason'] ?? $e->getMessage())];
+                }
+            }
+        }
+
+        $existing = [];
+        foreach ($this->chapters->listByCourse((int) $course['course_id'], false) as $c) {
+            $existing[mb_strtolower((string) $c['name'])] = (int) $c['chapter_id'];
+        }
+        $newChapters = [];
+        foreach ($rows as $r) {
+            $name = is_array($r) && is_string($r['chapter'] ?? null) ? trim($r['chapter']) : '';
+            if ($name !== '' && !isset($existing[mb_strtolower($name)]) && !in_array($name, $newChapters, true)) {
+                $newChapters[] = $name;
+            }
+        }
+        $badRows = count(array_unique(array_column($errors, 'row')));
+
+        if ($dryRun) {
+            return [
+                'dry_run' => true, 'total' => count($rows), 'valid' => count($rows) - $badRows,
+                'new_chapters' => $newChapters, 'errors' => array_slice($errors, 0, 100),
+            ];
+        }
+        if ($errors !== []) {
+            throw AppException::validation(
+                array_map(static fn (array $e): array => ['field' => "第 {$e['row']} 列 {$e['field']}", 'reason' => $e['reason']], array_slice($errors, 0, 50)),
+                '匯入檔有錯誤，整批都沒有寫入'
+            );
+        }
+
+        Database::transaction(function () use ($user, $course, $items, &$existing): void {
+            foreach ($items as $it) {
+                $key = mb_strtolower($it['chapter']);
+                if (!isset($existing[$key])) {
+                    $existing[$key] = $this->chapters->create(
+                        (int) $course['course_id'], $it['chapter'], $this->chapters->nextSortOrder((int) $course['course_id'])
+                    );
+                }
+                $n = $it['n'];
+                $id = $this->questions->insert($existing[$key], (int) $user['user_id'], $n['type'], $n['content'], $n['difficulty'], $n['explanation']);
+                $this->questions->insertOptions($id, $n['options']);
+                $this->questions->setTags($id, $this->tagIds($n['tags']));
+            }
+        });
+
+        return ['dry_run' => false, 'imported' => count($items), 'new_chapters' => $newChapters];
     }
 
     /**

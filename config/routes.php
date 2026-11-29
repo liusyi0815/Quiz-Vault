@@ -2,7 +2,9 @@
 declare(strict_types=1);
 
 use App\Core\Router;
+use App\Http\Controllers\AdminStatsController;
 use App\Http\Controllers\AdminUserController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AttemptController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookmarkController;
@@ -15,6 +17,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\QuestionController;
 use App\Http\Controllers\StatsController;
 use App\Http\Controllers\TagController;
+use App\Http\Controllers\TeacherReviewController;
 
 /**
  * 路由表。middleware 依序執行：auth → must_change → csrf → role
@@ -32,6 +35,7 @@ return static function (Router $r): void {
     // ---------- 公開 ----------
     $r->add('GET',  '/health',        [HealthController::class, 'index']);
     $r->add('POST', '/auth/register', [AuthController::class, 'register']);
+    $r->add('POST', '/auth/register-teacher', [AuthController::class, 'registerTeacher']);   // F-23：申請後要等管理員審核
     $r->add('POST', '/auth/login',    [AuthController::class, 'login']);
 
     // ---------- 帳號（F-01、F-02）----------
@@ -45,6 +49,15 @@ return static function (Router $r): void {
     $r->add('POST',  '/admin/users',           [AdminUserController::class, 'store'],  $admin);
     $r->add('PATCH', '/admin/users/{user_id}', [AdminUserController::class, 'update'], $admin);
     $r->add('POST', '/admin/users/{user_id}/reset-password', [AdminUserController::class, 'resetPassword'], $admin);
+
+    // ---------- M6 管理員：老師審核（F-23）、操作紀錄（F-24）、全站數據（F-25）----------
+    $r->add('GET',  '/admin/teacher-applications',                      [TeacherReviewController::class, 'pending'], $admin);
+    $r->add('POST', '/admin/teacher-applications/{user_id}/approve',    [TeacherReviewController::class, 'approve'], $admin);
+    $r->add('POST', '/admin/teacher-applications/{user_id}/reject',     [TeacherReviewController::class, 'reject'],  $admin);
+    $r->add('GET',  '/admin/teacher-reviews',                           [TeacherReviewController::class, 'history'], $admin);
+    $r->add('GET',  '/admin/audit-logs',                                [AuditController::class, 'index'],           $admin);
+    $r->add('GET',  '/admin/stats/overview',                            [AdminStatsController::class, 'overview'],   $admin);
+    $r->add('GET',  '/admin/stats/daily-attempts',                      [AdminStatsController::class, 'dailyAttempts'], $admin);
 
     // ---------- 課程（F-03）----------
     $r->add('GET',    '/courses',               [CourseController::class, 'index'],   $user);
@@ -69,6 +82,7 @@ return static function (Router $r): void {
     // ---------- 題庫（F-06，含選項與標籤）----------
     $r->add('GET',    '/questions',                [QuestionController::class, 'index'],   $teacher);
     $r->add('POST',   '/questions',                [QuestionController::class, 'store'],   $teacher);
+    $r->add('POST',   '/questions/import',         [QuestionController::class, 'import'],  $teacher);
     $r->add('GET',    '/questions/{question_id}',  [QuestionController::class, 'show'],    $teacher);
     $r->add('PUT',    '/questions/{question_id}',  [QuestionController::class, 'replace'], $teacher);
     $r->add('PATCH',  '/questions/{question_id}',  [QuestionController::class, 'patch'],   $teacher);

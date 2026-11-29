@@ -10,6 +10,8 @@
 USE quiz_system;
 SET NAMES utf8mb4;
 -- 清空舊資料：用 DELETE 且「子表先刪、父表後刪」，不依賴外鍵檢查設定
+DELETE FROM audit_logs;
+DELETE FROM teacher_reviews;
 DELETE FROM bookmarks;
 DELETE FROM attempt_answer_options;
 DELETE FROM attempt_answers;

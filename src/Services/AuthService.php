@@ -5,6 +5,7 @@ namespace App\Services;
 
 use App\Core\Session;
 use App\Core\Validator;
+use App\Repositories\TeacherReviewRepository;
 use App\Repositories\UserRepository;
 use App\Serializers\UserSerializer;
 use App\Support\AppException;
@@ -18,8 +19,10 @@ final class AuthService
     // 帳號不存在時也做一次 password_verify，避免用回應時間判斷帳號是否存在
     private const DUMMY_HASH = '$2y$10$8IMT31Zm7s89e2M1RBTdU.dJAZkhcSqyWDUCrlJG/ApAUlRLBbM6W';
 
-    public function __construct(private readonly UserRepository $users = new UserRepository())
-    {
+    public function __construct(
+        private readonly UserRepository $users = new UserRepository(),
+        private readonly TeacherReviewRepository $reviews = new TeacherReviewRepository(),
+    ) {
     }
 
     public function register(array $input): array
@@ -42,6 +45,32 @@ final class AuthService
         return ['user' => UserSerializer::toArray($this->users->findById($id))];
     }
 
+    /**
+     * F-23 老師自行申請：帳號先處於「待審核」，管理員核准後才能登入。
+     * 被退回的申請人可以用同一個 Email 重新申請（會覆蓋姓名、密碼與說明，狀態回到待審核）。
+     */
+    public function registerTeacher(array $input): array
+    {
+        $v = Validator::validate($input, [
+            'username'         => 'required|trim|max:50',
+            'email'            => 'required|email|trim|max:100',
+            'password'         => 'required|min:' . self::MIN_PASSWORD . '|maxbytes:' . self::MAX_PASSWORD_BYTES,
+            'application_note' => 'trim|max:255',
+        ]);
+        $email = strtolower($v['email']);
+        $hash = password_hash($v['password'], PASSWORD_DEFAULT);
+        $note = $v['application_note'] ?? null;
+
+        try {
+            $this->users->createTeacherApplication($v['username'], $email, $hash, $note);
+        } catch (\PDOException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) !== 1062 || !$this->users->reapplyRejected($email, $v['username'], $hash, $note)) {
+                throw self::duplicateEmailOrRethrow($e);
+            }
+        }
+        return ['status' => 'pending', 'message' => '申請已送出，管理員審核通過後就可以登入'];
+    }
+
     public function login(array $input): array
     {
         $v = Validator::validate($input, [
@@ -55,6 +84,14 @@ final class AuthService
         // 帳號不存在與密碼錯誤回同一種訊息，不透露哪一個
         if ($user === null || !$valid) {
             throw new AppException(401, 'INVALID_CREDENTIALS', 'Email 或密碼錯誤');
+        }
+        // 審核狀態只在密碼正確之後才說明，避免有人用別人的 Email 試探
+        if ($user['approval_status'] === 'pending') {
+            throw new AppException(403, 'ACCOUNT_PENDING', '老師申請審核中，通過後就可以登入');
+        }
+        if ($user['approval_status'] === 'rejected') {
+            $why = $this->reviews->latestRejection((int) $user['user_id']);
+            throw new AppException(403, 'ACCOUNT_REJECTED', '老師申請未通過', $why === null ? [] : [$why]);
         }
         if (!(bool) $user['is_active']) {
             throw new AppException(403, 'ACCOUNT_DISABLED', '帳號已停用');

@@ -27,6 +27,13 @@ final class QuestionController
         return Response::created($this->service->create(Auth::user(), $request->body()));
     }
 
+    public function import(Request $request): Response
+    {
+        $dry = in_array((string) ($request->query['dry_run'] ?? ''), ['1', 'true'], true);
+        $result = $this->service->import(Auth::user(), $request->body(), $dry);
+        return $dry ? Response::ok($result) : Response::created($result);
+    }
+
     public function show(Request $request): Response
     {
         return Response::ok($this->service->get(Auth::user(), Validator::id($request->params['question_id'] ?? null)));

@@ -4,7 +4,7 @@
 
 **技術**：PHP 8.2 + MySQL 8.0 + HTML / CSS / JavaScript（REST API，前後端分離）
 
-> 目前階段：**規劃書 + 資料庫 + 後端 M0～M5**。資料庫（`database/`）、後端骨架、帳號（F-01、F-02、F-22）、課程／修課／章節／題庫（F-03～F-06）、考卷與組卷與發佈（F-08～F-10）已完成並實測；作答與自動批改與成績與逾時處理（F-11、F-12、F-14、F-18）也已完成；簡答題評分、標籤、統計、收藏與錯題本、使用者管理（F-07、F-13、F-15、F-16、F-17）也已完成。**後端功能已全部完成，只剩前端頁面。**規劃文件放在 [`docs/`](docs/)。
+> 目前階段：**規劃書 + 資料庫 + 後端 M0～M6**。資料庫（`database/`）、後端骨架、帳號（F-01、F-02、F-22）、課程／修課／章節／題庫（F-03～F-06）、考卷與組卷與發佈（F-08～F-10）已完成並實測；作答與自動批改與成績與逾時處理（F-11、F-12、F-14、F-18）也已完成；簡答題評分、標籤、統計、收藏與錯題本、使用者管理（F-07、F-13、F-15、F-16、F-17）也已完成。**M6**（老師申請與審核、管理操作紀錄、全站數據，F-23～F-26）也已完成，含管理員後台畫面 `/admin`（前端專案 `space-quiz`）。規劃文件放在 [`docs/`](docs/)。
 
 ## 規劃書
 
@@ -13,8 +13,8 @@
 | # | 文件 | 內容 | 先讀對象 |
 | --- | --- | --- | --- |
 | 00 | [系統概觀](docs/00-overview.md) | 系統是什麼、系統邊界、名詞定義、使用者類型 | 所有人，先讀這份 |
-| 01 | [功能描述與優先級](docs/01-features.md) | 功能清單 F-01 ~ F-22、規則摘要、P0 ~ P3 | 全員 |
-| 02 | [資料庫設計](docs/02-database.md) | 14 張資料表、ER 圖、約束、索引、查詢範例 | 後端、資料庫 |
+| 01 | [功能描述與優先級](docs/01-features.md) | 功能清單 F-01 ~ F-26、規則摘要、P0 ~ P3 | 全員 |
+| 02 | [資料庫設計](docs/02-database.md) | 16 張資料表、ER 圖、約束、索引、查詢範例 | 後端、資料庫 |
 | 03 | [端點規劃](docs/03-api.md) | REST API 全表、request / response、錯誤碼 | 後端、前端 |
 | 04 | [行為邏輯](docs/04-behavior.md) | 流程、狀態機、權限矩陣、業務規則 | 後端 |
 | 05 | [技術架構](docs/05-architecture.md) | 專案結構、分層、設定、部署、測試策略 | 後端 |
@@ -108,6 +108,18 @@ quiz-system/
    php tests\smoke_m5.php
    ```
 
+   M6（老師申請與審核、操作紀錄、全站數據、管理員重設密碼）的測試，**一定要有管理員密碼**（`ADMIN_PASSWORD` 或 `credentials-private.csv`）。舊的資料庫要先執行 `database/migrations/002_m6_admin.sql`（或重新匯入 `schema.sql`）：
+
+   ```bat
+   php tests\smoke_m6.php
+   ```
+
+   M7（題目 CSV 匯入）的測試，需要 `teacher1`、`teacher2` 的密碼（同 M5）。**資料庫不用更新**，但後端程式要換成新版：
+
+   ```bat
+   php tests\smoke_m7.php
+   ```
+
    另有**不需要伺服器與資料庫**的單元測試，驗證題型規則、開放時段（邊界到秒）、發佈檢查與日期解析：
 
    ```bat
@@ -123,6 +135,7 @@ quiz-system/
 | --- | --- | --- |
 | GET | `/health` | 健康檢查（含資料庫連線） |
 | POST | `/auth/register` | 學生註冊 |
+| POST | `/auth/register-teacher` | 老師申請帳號，待管理員審核（F-23） |
 | POST | `/auth/login`、`/auth/logout` | 登入、登出 |
 | GET / PATCH | `/me` | 目前使用者、修改姓名／email |
 | PUT | `/me/password` | 修改密碼 |
@@ -156,6 +169,11 @@ quiz-system/
 | GET | `/me/bookmarks`、`/me/wrong-questions` | 我的收藏、錯題本（F-16） |
 | PUT / DELETE | `/me/bookmarks/{question_id}` | 收藏（含筆記）、取消收藏 |
 | GET / POST / PATCH | `/admin/users`、`/admin/users/{user_id}` | 使用者列表、建立老師／管理員、改角色與停用（F-17） |
+| GET | `/admin/teacher-applications` | 待審核的老師申請（F-23） |
+| POST | `/admin/teacher-applications/{user_id}/approve`、`/reject` | 核准、退回（附原因）（F-23） |
+| GET | `/admin/teacher-reviews` | 審核歷史（F-23） |
+| GET | `/admin/audit-logs` | 管理操作紀錄（F-24） |
+| GET | `/admin/stats/overview`、`/admin/stats/daily-attempts` | 全站數據、每日作答量（F-25） |
 
 > `public/router.php` 只供 `php -S` 開發用；Apache / XAMPP 環境走 `public/api/.htaccess`。
 

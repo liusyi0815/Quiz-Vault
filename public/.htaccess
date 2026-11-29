@@ -1,0 +1,4 @@
+# 前端（Vite build）放在 public/ 時使用：/admin 對應到管理後台頁面 admin.html
+# 開發用的 php -S 不讀這個檔，改由 router.php 處理。
+RewriteEngine On
+RewriteRule ^admin/?$ admin.html [L]

@@ -20,6 +20,11 @@ final class AuthController
         return Response::created($this->auth->register($request->body()));
     }
 
+    public function registerTeacher(Request $request): Response
+    {
+        return Response::created($this->auth->registerTeacher($request->body()));
+    }
+
     public function login(Request $request): Response
     {
         return Response::ok($this->auth->login($request->body()));

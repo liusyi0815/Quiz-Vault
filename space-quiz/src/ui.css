@@ -1,0 +1,148 @@
+/* 串接後端新增的畫面（登入、加入課程、個人檔案、作答、成績）。沿用 style.css 的 modal / quiz-box 樣式。 */
+
+.app-toast {
+    position: fixed; left: 50%; bottom: 36px; transform: translate(-50%, 20px);
+    max-width: min(90vw, 520px); padding: 12px 20px; border-radius: 10px;
+    background: rgba(20, 24, 40, 0.95); color: #fff; font-size: 15px; text-align: center;
+    border: 1px solid #89d8ff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s; z-index: 2000;
+}
+.app-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+.app-toast[data-type="error"] { border-color: #ff6b81; }
+.app-toast[data-type="success"] { border-color: #63ff7f; }
+
+/* 登入 / 註冊 / 個人檔案 */
+.auth-box, .profile-box, .join-box { text-align: left; max-height: 90vh; overflow-y: auto; }
+.auth-box h3, .profile-box h3, .join-box h3 { text-align: center; }
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.auth-tabs button {
+    flex: 1; padding: 8px; border: 1px solid #4a4e69; border-radius: 6px; cursor: pointer;
+    background: #cbdae4; color: #090b5b; font-weight: bold; opacity: 0.7;
+}
+.auth-tabs button.active { opacity: 1; background: #e3f7b1; }
+.auth-field { display: block; margin-bottom: 12px; }
+.auth-field span { display: block; font-size: 14px; color: #101010; margin-bottom: 4px; }
+.auth-field input, .modal-box input[type="search"] {
+    width: 100%; padding: 10px; margin: 0; box-sizing: border-box; border-radius: 6px;
+    background: #f2f2f2; color: #1b1b1b; border: 1px solid #908e8e; font-size: 15px;
+}
+.auth-note { font-size: 14px; color: #101010; margin: 0 0 12px; }
+.auth-error { min-height: 20px; margin: 0 0 10px; font-size: 14px; color: #8b0000; font-weight: bold; }
+.auth-link {
+    display: block; margin: 12px auto 0; background: none; border: none; cursor: pointer;
+    color: #0b2a6b; text-decoration: underline; font-size: 14px;
+}
+.profile-line { margin: 8px 0; font-size: 14px; color: #101010; }
+.profile-line span { color: #0b2a6b; font-weight: bold; }
+.profile-pw { margin-top: 14px; color: #101010; font-size: 14px; }
+.profile-pw summary { cursor: pointer; margin-bottom: 10px; }
+.modal-box button:disabled, .quiz-box button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 加入課程 */
+.join-box { width: 420px; }
+.join-box > input[type="search"] { margin-bottom: 12px; }
+.join-results { max-height: 280px; overflow-y: auto; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+.join-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: #d1d2d4; border: 1px solid #7e848a; border-radius: 8px; padding: 10px 12px; color: #1b1b1b;
+}
+.join-row small { display: block; color: #3c3c3c; font-size: 12px; }
+.join-row button { padding: 6px 14px; border: none; border-radius: 6px; cursor: pointer; background: #e3f7b1; color: #090b5b; font-weight: bold; }
+.join-done { font-size: 13px; color: #3c3c3c; }
+.join-empty { color: #1b1b1b; text-align: center; font-size: 14px; margin: 10px 0; }
+
+/* 考試清單 */
+.exam-list { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; }
+.exam-item-card.disabled { cursor: not-allowed; opacity: 0.65; }
+.exam-item-card.disabled:hover { background: #d1d2d4; border-color: rgb(126, 132, 138); }
+.exam-item-card.disabled .exam-item-btn { background: #b9b9b9; }
+
+/* 作答 */
+.quiz-wide { width: min(640px, 92vw); max-height: 90vh; overflow-y: auto; }
+.quiz-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.quiz-head h3 { margin: 0 0 15px; }
+.quiz-timer {
+    font-variant-numeric: tabular-nums; font-size: 22px; font-weight: bold; color: #ffe84a;
+    background: #2a2a2a; padding: 4px 12px; border-radius: 8px; margin-bottom: 15px; white-space: nowrap;
+}
+.quiz-timer.urgent { color: #ff6b81; animation: timer-blink 1s infinite; }
+@keyframes timer-blink { 50% { opacity: 0.5; } }
+.q-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.q-chip { width: 32px; height: 32px; border-radius: 6px; border: 1px solid #4f646e; background: #cbdae4; color: #090b5b; cursor: pointer; font-weight: bold; }
+.q-chip.done { background: #e3f7b1; }
+.q-chip.current { outline: 3px solid #ffe84a; }
+.q-meta { color: #ffe84a; font-size: 14px; margin: 0 0 8px; }
+.question-title { white-space: pre-wrap; word-break: break-word; }
+.q-options { display: flex; flex-direction: column; gap: 8px; }
+.q-options .option-label { margin-bottom: 0; color: #111; }
+.q-options .option-label:hover { color: #fff; }
+.q-options textarea {
+    width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid #908e8e;
+    background: #f2f2f2; color: #1b1b1b; font: inherit; resize: vertical;
+}
+.quiz-box .modal-actions button, .result-box .modal-actions button {
+    flex: 1; padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;
+}
+.summary { text-align: center; color: #fff; }
+.summary-score { font-size: 56px; font-weight: bold; color: #ffe84a; line-height: 1.1; }
+.summary-score small { font-size: 22px; }
+.summary-verdict { font-size: 18px; font-weight: bold; }
+.summary-note { font-size: 13px; color: #1b1b1b; }
+
+/* 成績與解析 */
+.result-box { color: #1b1b1b; width: min(560px, 92vw); }
+.result-stat-item p { font-size: 14px; color: #aaa; margin: 0; }
+.rs-h { color: #232323; margin: 18px 0 10px; font-size: 16px; }
+.rs-empty { color: #3e3e3e; text-align: center; padding: 14px; margin: 0; }
+.rs-line { color: #1b1b1b; }
+.rs-back { margin: 0 0 8px; text-align: left; }
+.rs-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px;
+    background: #f2f2f2; border: 1px solid #9aa0a6; border-radius: 8px; margin-bottom: 8px; color: #1b1b1b;
+}
+.rs-row.clickable { cursor: pointer; }
+.rs-row.clickable:hover { border-color: #0659ad; background: #e6eef8; }
+.rs-row small { color: #4a4a4a; }
+.rs-score { text-align: right; font-weight: bold; white-space: nowrap; }
+.rs-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
+.rs-badge.ok { background: #1c8c3b; } .rs-badge.bad { background: #c0392b; } .rs-badge.wait { background: #7a7a7a; }
+.rs-answer { padding: 12px; border-radius: 8px; margin-bottom: 10px; border: 1px solid; background: #f7f7f7; color: #1b1b1b; }
+.rs-answer.ok { border-color: #1c8c3b; } .rs-answer.bad { border-color: #c0392b; } .rs-answer.wait { border-color: #7a7a7a; }
+.rs-q { font-weight: bold; margin-bottom: 4px; white-space: pre-wrap; word-break: break-word; }
+.rs-mark { float: right; font-weight: normal; font-size: 13px; }
+.rs-mine { font-size: 13px; margin-top: 2px; }
+.rs-meta { font-size: 12px; color: #3a3a3a; margin-top: 4px; white-space: pre-wrap; }
+.rs-wrong { background: rgba(233, 69, 96, 0.08); color: #1b1b1b; }
+.rs-wrong .rs-q { color: #1b1b1b; }
+
+/* ---- 老師：編輯考卷題目 ---- */
+.qe-overlay { z-index: 460; }
+.qe-box { width: min(680px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
+.qe-body { overflow-y: auto; padding-right: 4px; }
+.qe-sec { margin-bottom: 18px; }
+.qe-sec h4 { margin: 0 0 8px; font-size: 15px; color: #232323; }
+.qe-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: rgba(47,56,62,.85); color: #fff; }
+.qe-type { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(255,215,0,.2); color: #ffd700; }
+.qe-text { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.qe-text small { color: #9ca3af; }
+.qe-score { width: 64px; padding: 4px 6px; border-radius: 6px; border: 1px solid #888; }
+.qe-x { flex: none; width: 32px; height: 32px; border: none; border-radius: 6px; background: rgba(255,255,255,.15); color: #fff; cursor: pointer; }
+.qe-form { display: flex; flex-direction: column; gap: 8px; }
+.qe-line { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.qe-form select, .qe-form input[type=text], .qe-form textarea, .qe-line input, .qe-line select { padding: 8px; border-radius: 6px; border: 1px solid #888; font: inherit; }
+.qe-form textarea { resize: vertical; }
+.qe-line input[type=search], .qe-line input[type=text] { flex: 1; min-width: 140px; }
+.qe-opt { display: flex; align-items: center; gap: 8px; color: #1a1a1a; }
+.qe-optText { flex: 1; padding: 6px 8px; border-radius: 6px; border: 1px solid #888; }
+.qe-muted { color: #444; font-size: 13px; margin: 4px 0; }
+.qe-error { color: #b00020; font-size: 13px; min-height: 1em; margin: 2px 0; }
+.qe-actions { margin-top: 12px; display: flex; gap: 10px; }
+.qe-actions button { flex: 1; }
+.qe-ok { color: #11693a; font-size: 14px; margin: 6px 0; }
+.qe-errs { margin: 4px 0 8px 18px; padding: 0; color: #b00020; font-size: 13px; max-height: 160px; overflow-y: auto; }
+.qe-all { margin-bottom: 8px; }
+#qeImport summary { cursor: pointer; font-weight: 700; color: #232323; margin-bottom: 6px; }
+
+/* 系統提醒（取代瀏覽器內建 confirm） */
+.sys-confirm { z-index: 1200; }
+.sys-confirm-msg { margin: 8px 0 18px; line-height: 1.6; }

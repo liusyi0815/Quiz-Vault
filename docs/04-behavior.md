@@ -40,6 +40,9 @@
 | 收藏題目／錯題本 | ✓ | ✗ | ✗ |
 | 使用者管理 | ✗ | ✗ | ✓ |
 | 重設他人密碼（F-22） | ✗ | ✗ | ✓ |
+| 申請老師帳號（F-23，公開） | ✓（用另一個 Email） | — | — |
+| 審核老師申請、看審核歷史（F-23） | ✗ | ✗ | ✓ |
+| 看操作紀錄、全站數據（F-24、F-25） | ✗ | ✗ | ✓ |
 
 **檢查順序**（每個受保護端點）：已登入 → 帳號啟用 → 是否須先改密碼（旗標為 1 時只放行 `GET /me`、`PUT /me/password`、`POST /auth/logout`）→ CSRF（寫入請求）→ 角色 → 擁有權／修課關係 → 資源狀態。
 
@@ -63,7 +66,7 @@
 ### 3.2 登入
 
 1. 以 email 查使用者；不存在也要執行一次假的 `password_verify()`，降低以回應時間判斷帳號是否存在的風險。
-2. 密碼錯誤或帳號不存在 → `INVALID_CREDENTIALS`；`is_active = 0` → `ACCOUNT_DISABLED`。
+2. 密碼錯誤或帳號不存在 → `INVALID_CREDENTIALS`；密碼正確之後才檢查：`approval_status = 'pending'` → `ACCOUNT_PENDING`、`'rejected'` → `ACCOUNT_REJECTED`（帶退回原因）、`is_active = 0` → `ACCOUNT_DISABLED`。
 3. 成功：`session_regenerate_id(true)`，寫入 `user_id`、`role`，產生 `csrf_token` 存入 session。
 4. 回應帶 `must_change_password`（來自 `users.must_change_password`），前端據此導向改密碼頁面。
 5. 若 `password_needs_rehash()` 為真，順便更新雜湊。
@@ -125,6 +128,35 @@ stateDiagram-v2
 | `GET /health` | 健康檢查（不需登入） |
 
 實作上是 Auth 之後的一個 Middleware（`MustChangePassword`），檢查 session 載入的使用者旗標。管理員建立帳號（F-17）時同樣設為 `must_change`，使用者首次登入必須改掉初始密碼。
+
+### 3.7 老師申請與審核
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending : 老師申請（POST /auth/register-teacher）
+  pending --> approved : 管理員核准
+  pending --> rejected : 管理員退回（必選原因）
+  rejected --> pending : 申請人用同一個 Email 重新申請
+  approved --> [*]
+```
+
+`users.approval_status`：`approved`（預設，學生與管理員建立的帳號都是）、`pending`、`rejected`。只有 `approved` 能登入。已核准之後的停用與恢復，用 `is_active`（F-17），與審核無關。
+
+**申請**
+1. 驗證 `username`、`email`、`password`（≥ 8）、`application_note`（≤ 255）。
+2. `INSERT` 一個 `role = 'teacher'`、`approval_status = 'pending'`、`applied_at = NOW()` 的帳號。**不建立 session。**
+3. Email 唯一鍵衝突時：若該帳號是「被退回的老師」，以 `UPDATE ... WHERE email = ? AND role = 'teacher' AND approval_status = 'rejected'` 覆蓋姓名、密碼、說明並回到 `pending`；更新不到任何一列（申請中、已核准、學生）→ `EMAIL_TAKEN`。
+4. 取捨：知道被退回者 Email 的人，也能覆蓋那筆被退回的申請。影響僅限於「仍需管理員核准」的待審申請，所以不另外做驗證信（Email 驗證列為擴充）。
+
+**審核（核准或退回）**——單一 transaction：
+1. `SELECT ... FROM users WHERE user_id = ? FOR UPDATE` 鎖住那一列。
+2. 鎖到之後才檢查：`role = 'teacher'` 且 `approval_status = 'pending'`，否則 `NOT_PENDING`。（兩位管理員同時處理同一份：先拿到鎖的成功，後者看到已非 `pending`。）
+3. 更新 `approval_status`；新增一筆 `teacher_reviews`（退回時含 `reason_code`、`reason_note`）；新增一筆 `audit_logs`。
+4. 退回的驗證在進 transaction 之前完成：`reason_code` 必須在清單內，`other` 必須有 `reason_note`。驗證失敗不會留下任何紀錄。
+
+**登入時**：被退回的申請人登入（密碼正確）會收到最近一次退回的原因，畫面可顯示並提示重新申請。
+
+**既有連線**：`AuthMiddleware` 每個請求會檢查 `approval_status`，不是 `approved` 就銷毀 session（防禦用；正常流程下 pending／rejected 帳號沒有 session）。
 
 ## 4. 題目規則與出題流程
 
@@ -528,3 +560,24 @@ LIMIT 100;
 | 逾時排程與學生交卷同時發生 | 重複批改 | 兩者都先 `FOR UPDATE` 鎖 attempt，**鎖到後重新檢查狀態**，已非 `in_progress` 就略過 |
 
 原則：**用 constraint 保證唯一性、用 `FOR UPDATE` 保證檢查與寫入之間不被插入，不使用「先查再寫」。**
+
+## 15. 管理員操作與稽核
+
+**哪些操作會寫入 `audit_logs`**：建立帳號、改角色或停用／恢復（只在有實際變更時）、重設密碼、核准或退回老師、刪除標籤。對應的 `action` 與 `detail` 見 [03 §3.22](03-api.md#322-m6-的實際行為)。
+
+**原則**
+1. **同一個 transaction**：業務變更與稽核寫入一起 commit 或一起 rollback。不會出現「做了沒紀錄」，也不會出現「紀錄了但操作其實失敗」。
+2. **失敗與無變更不記**：驗證失敗、`CANNOT_MODIFY_SELF`、`LAST_ADMIN`、`NOT_PENDING`、404、以及重送相同內容的 `PATCH`，都不寫紀錄。
+3. **不記密碼**：臨時密碼、申請密碼不進 `detail`；`detail` 只放 Email、角色、原因等辨識與說明用的資訊。
+4. **只新增**：沒有任何修改或刪除紀錄的 API，資料表也沒有更新用的程式路徑。
+5. **IP**：記錄 `REMOTE_ADDR`（連線本身的位址）。不採用 `X-Forwarded-For`，因為它可被使用者偽造；放在反向代理後面時，需另行設定可信任的代理。
+6. **`target_id` 不設外鍵**：對象可以是使用者或標籤，標籤被刪除後紀錄仍要留著，所以只存編號與類型，辨識資訊放在 `detail`。
+
+**併發**
+
+| 場景 | 風險 | 對策 |
+| --- | --- | --- |
+| 兩位管理員同時核准／退回同一份申請 | 重複審核、兩筆歷史 | 鎖使用者那一列，鎖到後才檢查 `pending`（§3.7）；實測 15 輪平行請求，每輪一個 `200`、一個 `409`，且各只有一筆審核紀錄與一筆稽核紀錄 |
+| 被退回者重新申請的同時，管理員在處理 | 狀態被蓋掉 | 重新申請的 `UPDATE` 條件含 `approval_status = 'rejected'`，與審核的鎖互斥 |
+
+**全站數據**：`overview` 只做 `COUNT`／`SUM` 彙總；每日作答量以 `DATE(started_at)`、`DATE(submitted_at)` 分組，日期補 0 在 PHP 端以 `APP_TIMEZONE` 完成，資料庫與應用程式使用同一時區（連線時 `SET time_zone`）。

@@ -2,7 +2,7 @@
 -- 分階段測試資料 ① users + courses（只有這兩張表）
 -- 先匯入 schema.sql，再匯入本檔。相容 XAMPP MariaDB 10.4+ / MySQL 8
 -- 每位使用者各自有一組隨機密碼與雜湊，密碼另存於 credentials-private.csv（請勿上傳 GitHub）
--- 之後要補其他資料表，直接匯入完整的 seed.sql 即可（會清空 14 張表後重建）
+-- 之後要補其他資料表，直接匯入完整的 seed.sql 即可（會清空 16 張表後重建）
 -- ============================================================
 USE quiz_system;
 SET NAMES utf8mb4;
@@ -10,6 +10,8 @@ SET NAMES utf8mb4;
 -- 清空舊資料：用 DELETE 且「子表先刪、父表後刪」，不依賴外鍵檢查設定
 -- 請在「剛匯入 schema.sql 之後」使用本檔；若已匯入過完整 seed.sql，請先重新匯入 schema.sql
 DELETE FROM courses;
+DELETE FROM audit_logs;
+DELETE FROM teacher_reviews;
 DELETE FROM users;
 
 -- 1. users

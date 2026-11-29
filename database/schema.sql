@@ -16,6 +16,8 @@ SET NAMES utf8mb4;
 -- DROP 順序已是「子表先、父表後」，即使外鍵檢查是開啟的也能執行
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS teacher_reviews;
 DROP TABLE IF EXISTS bookmarks;
 DROP TABLE IF EXISTS attempt_answer_options;
 DROP TABLE IF EXISTS attempt_answers;
@@ -44,10 +46,14 @@ CREATE TABLE users (
   role          ENUM('student','teacher','admin') NOT NULL DEFAULT 'student',
   is_active     TINYINT(1)   NOT NULL DEFAULT 1,
   must_change_password TINYINT(1) NOT NULL DEFAULT 0,   -- 1 = 登入後必須先改密碼（F-22）
+  approval_status  ENUM('approved','pending','rejected') NOT NULL DEFAULT 'approved',  -- 老師申請的審核狀態（F-23）
+  application_note VARCHAR(255) NULL,                   -- 老師申請時填的說明
+  applied_at       DATETIME NULL,                       -- 最近一次送出申請的時間
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
   UNIQUE KEY uq_users_email (email),
-  KEY ix_users_role (role)
+  KEY ix_users_role (role),
+  KEY ix_users_approval (approval_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
@@ -279,4 +285,46 @@ CREATE TABLE bookmarks (
     FOREIGN KEY (user_id)     REFERENCES users (user_id)         ON DELETE CASCADE,
   CONSTRAINT fk_bookmarks_question
     FOREIGN KEY (question_id) REFERENCES questions (question_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 15. teacher_reviews 老師審核歷史（F-23）
+--     每次核准或退回新增一筆，不修改、不刪除（刪除使用者時才連帶刪除）
+-- ------------------------------------------------------------
+CREATE TABLE teacher_reviews (
+  review_id   INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     INT UNSIGNED NOT NULL,
+  admin_id    INT UNSIGNED NOT NULL,
+  decision    ENUM('approved','rejected') NOT NULL,
+  reason_code ENUM('incomplete_info','unverifiable_identity','duplicate_registration','other') NULL,
+  reason_note VARCHAR(255) NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (review_id),
+  KEY ix_reviews_user (user_id, created_at),
+  KEY ix_reviews_created (created_at),
+  CONSTRAINT fk_reviews_user
+    FOREIGN KEY (user_id)  REFERENCES users (user_id) ON DELETE CASCADE,
+  CONSTRAINT fk_reviews_admin
+    FOREIGN KEY (admin_id) REFERENCES users (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 16. audit_logs 管理操作紀錄（F-24）
+--     與被記錄的操作在同一個 transaction 寫入；絕不存密碼
+-- ------------------------------------------------------------
+CREATE TABLE audit_logs (
+  log_id      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  actor_id    INT UNSIGNED NOT NULL,
+  action      VARCHAR(50) NOT NULL,
+  target_type VARCHAR(30) NULL,
+  target_id   INT UNSIGNED NULL,
+  detail      TEXT NULL,
+  ip          VARCHAR(45) NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (log_id),
+  KEY ix_audit_created (created_at),
+  KEY ix_audit_actor (actor_id, created_at),
+  KEY ix_audit_action (action, created_at),
+  CONSTRAINT fk_audit_actor
+    FOREIGN KEY (actor_id) REFERENCES users (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -37,6 +37,11 @@ final class AuthMiddleware implements Middleware
             throw new AppException(403, 'ACCOUNT_DISABLED', '帳號已停用');
         }
 
+        if (($user['approval_status'] ?? 'approved') !== 'approved') {
+            Session::destroy();
+            throw new AppException(403, 'ACCOUNT_PENDING', '帳號尚未通過審核');
+        }
+
         Session::set('last_seen', time());
         Auth::setUser($user);
     }

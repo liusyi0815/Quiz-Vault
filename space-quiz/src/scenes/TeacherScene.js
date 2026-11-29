@@ -1,0 +1,813 @@
+import * as THREE from "three";
+import gsap from "gsap";
+import { Planet } from "../objects/Planet";
+import { Character } from "../objects/Character";
+import { slidePlanets } from "../animations/PlanetSlide";
+import { flyToPlanet } from "../animations/CameraFly";
+import { createFlag, createAttendanceBook, createRedPencil } from "../objects/ExamObjects";
+import { api, describeError } from "../api.js";
+import { esc, toast } from "../ui/dom.js";
+import { ProfileModal } from "../ui/ProfileModal";
+import { ExamQuestionEditor } from "../ui/ExamQuestionEditor";
+
+export class TeacherScene {
+    constructor(scene, camera) {
+        this.scene = scene;
+        this.camera = camera;
+        this.planets = [];
+        this.currentIndex = 0;
+        this.raycaster = new THREE.Raycaster();
+        this.mouse = new THREE.Vector2();
+        this.isAnimating = false;
+        this.isExamMode = false;
+        this.currentExamPlanet = null;
+        this.examGroup = null;
+        this.isInitialized = false;
+
+        // 資料都來自後端（start() 載入）：依課程名稱存放
+        this.teacherExamsBySubject = {};   // 課程名稱 → [{ id, title, time, status, questionCount }]
+        this.studentResultsBySubject = {}; // 課程名稱 → [{ ... }]（作答結果列表）
+        this.examStatsBySubject = {};      // 課程名稱 → { avg }
+        this.courseByName = {};            // 課程名稱 → 後端的課程
+        this.user = null;
+    }
+
+    /** 登入成功後呼叫：載入這位老師開的課，一門課一顆星球 */
+    async start(user) {
+        this.user = user;
+        try {
+            const res = await api.courses({ mine: 1, per_page: 100 });
+            for (const course of res.data) await this.addCoursePlanetFromApi(course, false);
+        } catch (err) {
+            toast(err.message || "載入課程失敗", "error", 6000);
+        }
+        if (this.planets.length) {
+            slidePlanets(this.planets, this.currentIndex);
+            this.updateHUD();
+        } else {
+            this.updateHUD();
+            toast("你還沒有開任何課程，點左上角金色星球建立第一門課", "info", 6000);
+        }
+    }
+
+    async loadCourseData(course) {
+        const name = course.name;
+        this.courseByName[name] = course;
+        const exams = (await api.exams({ course_id: course.course_id, per_page: 100 })).data;
+        this.teacherExamsBySubject[name] = exams.map((e) => ({
+            id: e.exam_id,
+            title: e.title,
+            time: `${e.duration_min} 分鐘`,
+            status: e.effective_status,
+            questionCount: e.question_count,
+        }));
+        const withAttempts = exams.filter((e) => e.status !== "draft");
+        const stats = await Promise.all(withAttempts.map((e) => api.examStats(e.exam_id).catch(() => null)));
+        const avgs = stats.filter((x) => x && x.data && x.data.attempts > 0).map((x) => x.data.avg_score);
+        this.examStatsBySubject[name] = { avg: avgs.length ? Math.round(avgs.reduce((a, b) => a + b, 0) / avgs.length) : 0 };
+    }
+
+    async addCoursePlanetFromApi(course, focus = true) {
+        await this.loadCourseData(course).catch(() => {});
+        const textures = ["/planet5.jpg", "/planet6.jpg", "/planet7.jpg", "/planet8.jpg"];
+        const idx = this.planets.length;
+        const planet = new Planet(course.name, 0xffffff, idx * 12, 3, textures[idx % textures.length]);
+        planet.mesh.userData.course = course;
+        planet.mesh.userData.details = { level: "授課中", exams: 0, avgScore: 0 };
+        this.scene.add(planet.mesh);
+        this.planets.push(planet);
+        if (focus) {
+            this.currentIndex = this.planets.length - 1;
+            slidePlanets(this.planets, this.currentIndex);
+            this.updateHUD();
+            setTimeout(() => this.updateCharacter(), 1000);
+        }
+    }
+
+    init() {
+        if (this.isInitialized) return;
+        this.isInitialized = true;
+
+        if (!this.scene.children.some(obj => obj.isLight)) {
+            this.createLights();
+        }
+        if (!this.starField) {
+            this.createStars();
+        }
+
+        this.createOrbits();
+        this.createPlanets();
+        this.createCreateCoursePlanet();
+        this.createCharacter();
+
+        this.createHoverTooltipDOM();
+        this.createCreateCourseModalDOM();
+        this.createTeacherInfoModalDOM();
+        this.createSubjectHUDDOM();
+        this.createBackBtnDOM();
+        this.createExamEditorModalDOM();
+        this.createExamResultsModalDOM();
+
+        this.bindEvents();
+    }
+
+    createBackBtnDOM() {
+        const btnHTML = `<button id="teacherBackGalaxyBtn" class="back-btn">⬅ 返回宇宙總覽</button>`;
+        document.body.insertAdjacentHTML("beforeend", btnHTML);
+        document.getElementById("teacherBackGalaxyBtn").addEventListener("click", () => {
+            this.returnToGalaxy();
+        });
+    }
+
+    createLights() {
+        const ambient = new THREE.AmbientLight(0xffffff, 2);
+        this.scene.add(ambient);
+        const directional = new THREE.DirectionalLight(0xffffff, 3);
+        directional.position.set(10, 10, 10);
+        this.scene.add(directional);
+    }
+
+    createOrbits() {
+        const material = new THREE.LineBasicMaterial({
+            color: 0xffe84a,
+            transparent: true,
+            opacity: 0.6
+        });
+
+        for (let i = 0; i < 5; i++) {
+            const curve = new THREE.EllipseCurve(
+                0, 3,
+                25 + i * 15, 3 + i * 1,
+                Math.PI * 1.25,
+                Math.PI * 1.249,
+                false,
+                Math.PI * 0.03
+            );
+            const points = curve.getPoints(50);
+            const geometry = new THREE.BufferGeometry().setFromPoints(
+                points.map(p => new THREE.Vector3(p.x, p.y, -15 - i * 5))
+            );
+            const arcLine = new THREE.Line(geometry, material);
+            this.scene.add(arcLine);
+        }
+    }
+
+    createStars() {
+        const geometry = new THREE.BufferGeometry();
+        const vertices = [];
+        for (let i = 0; i < 3000; i++) {
+            vertices.push(
+                (Math.random() - 0.5) * 500,
+                (Math.random() - 0.5) * 500,
+                (Math.random() - 0.5) * 500
+            );
+        }
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+        this.starField = new THREE.Points(
+            geometry,
+            new THREE.PointsMaterial({ color: 0xffffff, size: 0.5 })
+        );
+        this.scene.add(this.starField);
+    }
+
+    getSubjectStats(subjectName) {
+        const exams = this.teacherExamsBySubject[subjectName] || [];
+        return {
+            examsCount: exams.length,
+            studentsCount: 0,
+            avgScore: this.examStatsBySubject[subjectName]?.avg ?? 0
+        };
+    }
+
+    createPlanets() {
+        // 星球在 start() 依後端課程建立
+    }
+
+    createCreateCoursePlanet() {
+        this.createCoursePlanet = new Planet("創建課程", 0xffd700, 0, 2.0, "/join-planet-teacher.jpg");
+        this.createCoursePlanet.mesh.position.set(-20, 15, 0);
+        this.createCoursePlanet.mesh.userData.type = "create_course_planet";
+        this.scene.add(this.createCoursePlanet.mesh);
+    }
+
+    createHoverTooltipDOM() {
+        if (document.getElementById("teacherHoverTooltip")) return;
+        const tooltipHTML = `<div id="teacherHoverTooltip" class="hover-tooltip"></div>`;
+        document.body.insertAdjacentHTML("beforeend", tooltipHTML);
+        this.hoverTooltip = document.getElementById("teacherHoverTooltip");
+    }
+
+    updateHoverTooltip(text, x, y) {
+        if (!this.hoverTooltip) return;
+        if (text) {
+            this.hoverTooltip.innerText = text;
+            this.hoverTooltip.style.left = `${x}px`;
+            this.hoverTooltip.style.top = `${y}px`;
+            this.hoverTooltip.classList.add("visible");
+        } else {
+            this.hoverTooltip.classList.remove("visible");
+        }
+    }
+
+    createCharacter() {
+        this.character = new Character();
+        this.scene.add(this.character.mesh);
+        this.updateCharacter();
+    }
+
+    updateCharacter() {
+        const currentPlanet = this.planets[this.currentIndex];
+        if (currentPlanet && this.character) {
+            this.character.mesh.position.copy(currentPlanet.mesh.position);
+            this.character.mesh.position.y = currentPlanet.mesh.position.y + 6.5;
+        }
+    }
+
+    createSubjectHUDDOM() {
+        if (document.getElementById("teacherSubjectHUD")) return;
+        const hudHTML = `
+            <div id="teacherSubjectHUD" class="subject-hud">
+                <h2 id="teacherHudTitle">載入中...</h2>
+                <p>目前等級：<span id="teacherHudLevel">-</span></p>
+                <p>已建考卷：<span id="teacherHudExams">-</span> 份</p>
+                <p>班級均分：<span id="teacherHudScore">-</span> 分</p>
+            </div>
+        `;
+        document.body.insertAdjacentHTML("beforeend", hudHTML);
+        this.updateHUD();
+    }
+
+    updateHUD() {
+        const currentPlanet = this.planets[this.currentIndex];
+        if (!currentPlanet) return;
+        const stats = this.getSubjectStats(currentPlanet.name);
+        currentPlanet.mesh.userData.details.exams = stats.examsCount;
+        currentPlanet.mesh.userData.details.avgScore = stats.avgScore;
+
+        document.getElementById("teacherHudTitle").innerText = `課程：${currentPlanet.name}`;
+        document.getElementById("teacherHudLevel").innerText = currentPlanet.mesh.userData.details.level;
+        document.getElementById("teacherHudExams").innerText = stats.examsCount;
+        document.getElementById("teacherHudScore").innerText = stats.avgScore;
+    }
+
+    createCreateCourseModalDOM() {
+        if (document.getElementById("createCourseModal")) return;
+        const modalHTML = `
+            <div id="createCourseModal" class="modal-overlay">
+                <div class="modal-box">
+                    <h3>創建新課程星球</h3>
+                    <p style="font-size: 14px; color: #000000; margin-bottom: 15px;">請輸入要建立的課程名稱</p>
+                    <input type="text" id="newCourseNameInput" placeholder="例如：物理" maxlength="100" />
+                    <div class="modal-actions">
+                        <button class="btn-cancel" id="closeCreateCourseBtn">取消</button>
+                        <button class="btn-confirm" id="submitCreateCourseBtn">確認創建</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML("beforeend", modalHTML);
+
+        document.getElementById("closeCreateCourseBtn").addEventListener("click", () => {
+            document.getElementById("createCourseModal").classList.remove("active");
+        });
+
+        document.getElementById("submitCreateCourseBtn").addEventListener("click", async () => {
+            const inputEl = document.getElementById("newCourseNameInput");
+            const btn = document.getElementById("submitCreateCourseBtn");
+            const courseName = inputEl.value.trim();
+            if (!courseName) {
+                toast("請輸入課程名稱", "error");
+                return;
+            }
+            if (this.courseByName[courseName]) {
+                toast("你已經有同名的課程了", "error");
+                return;
+            }
+            btn.disabled = true;
+            try {
+                const course = (await api.createCourse({ name: courseName })).data;
+                await this.addCoursePlanetFromApi(course, true);
+                inputEl.value = "";
+                document.getElementById("createCourseModal").classList.remove("active");
+                toast("課程已建立", "success");
+            } catch (err) {
+                toast(describeError(err), "error", 5000);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
+
+    createTeacherInfoModalDOM() {
+        this.questionEditor = new ExamQuestionEditor({
+            onSaved: (examId, count) => {
+                for (const list of Object.values(this.teacherExamsBySubject)) {
+                    const e = list.find((x) => x.id === examId);
+                    if (e) e.questionCount = count;
+                }
+                if (this.currentExamPlanet) this.renderTeacherExamList(this.currentExamPlanet.name);
+            },
+        });
+        this.profileModal = new ProfileModal({
+            role: "teacher",
+            getCourses: () => this.planets.map((p) => p.name),
+        });
+    }
+
+    enterExamScene(planet) {
+        this.isExamMode = true;
+        this.currentExamPlanet = planet;
+
+        const hudEl = document.getElementById("teacherSubjectHUD");
+        if (hudEl) hudEl.style.display = "none";
+        document.getElementById("teacherBackGalaxyBtn").classList.add("active");
+
+        this.examGroup = new THREE.Group();
+
+        const flag = createFlag(planet.name);
+        flag.position.set(0.2, 2, -0.5);
+        this.examGroup.add(flag);
+
+        const book = createAttendanceBook();
+        book.position.set(-1.8, 3, 0.8);
+        this.examGroup.add(book);
+
+        const pencil = createRedPencil();
+        pencil.position.set(1.6, 4, 0.5);
+        this.examGroup.add(pencil);
+
+        planet.mesh.add(this.examGroup);
+
+        flyToPlanet(this.camera, planet.mesh, () => {
+            this.isAnimating = false;
+        });
+    }
+
+    returnToGalaxy() {
+        if (this.isAnimating) return;
+        this.isAnimating = true;
+
+        if (this.currentExamPlanet && this.examGroup) {
+            this.currentExamPlanet.mesh.remove(this.examGroup);
+            this.examGroup = null;
+            this.currentExamPlanet = null;
+        }
+
+        document.getElementById("teacherBackGalaxyBtn").classList.remove("active");
+        const hudEl = document.getElementById("teacherSubjectHUD");
+        if (hudEl) hudEl.style.display = "block";
+        this.updateHUD();
+
+        const currentPlanet = this.planets[this.currentIndex];
+        const targetPos = currentPlanet.mesh.position;
+
+        const returnPosition = {
+            x: targetPos.x,
+            y: targetPos.y + 10,
+            z: targetPos.z + 40
+        };
+
+        const returnLookAt = {
+            x: targetPos.x,
+            y: targetPos.y,
+            z: targetPos.z
+        };
+
+        gsap.to(this.camera.position, {
+            x: returnPosition.x,
+            y: returnPosition.y,
+            z: returnPosition.z,
+            duration: 1.5,
+            ease: "power2.inOut",
+            onUpdate: () => {
+                this.camera.lookAt(returnLookAt.x, returnLookAt.y, returnLookAt.z);
+            },
+            onComplete: () => {
+                this.camera.position.set(returnPosition.x, returnPosition.y, returnPosition.z);
+                this.camera.lookAt(returnLookAt.x, returnLookAt.y, returnLookAt.z);
+                this.isAnimating = false;
+                this.isExamMode = false;
+            }
+        });
+    }
+
+    // 鉛筆點擊：編輯考試列表 Modal
+    createExamEditorModalDOM() {
+        if (document.getElementById("teacherExamEditorModal")) return;
+        const modalHTML = `
+            <div id="teacherExamEditorModal" class="quiz-modal-overlay">
+                <div class="result-box" style="width: 560px;">
+                    <h3 id="teacherExamEditorTitle">編輯考試列表</h3>
+
+                    <div style="background: rgba(255,255,255,0.65); padding: 14px; border-radius: 10px; margin-bottom: 16px; color: #1a1a1a;">
+                        <div style="font-weight: bold; margin-bottom: 8px;">新增考試場次</div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <input type="text" id="newExamTitleInput" placeholder="考卷名稱，例如：第二次小考" style="flex: 2; min-width: 180px; padding: 8px; border-radius: 6px; border: 1px solid #888;" />
+                            <input type="text" id="newExamTimeInput" placeholder="限時（例如：20 分鐘）" style="flex: 1; min-width: 120px; padding: 8px; border-radius: 6px; border: 1px solid #888;" />
+                            <button type="button" id="addExamItemBtn" class="btn-confirm" style="padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">＋ 新增考卷</button>
+                        </div>
+                    </div>
+
+                    <div id="teacherExamListContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow-y: auto;"></div>
+
+                    <div class="modal-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn-cancel" id="closeExamEditorBtn" style="width: 100%;">關閉視窗</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML("beforeend", modalHTML);
+
+        document.getElementById("closeExamEditorBtn").addEventListener("click", () => {
+            document.getElementById("teacherExamEditorModal").classList.remove("active");
+            this.updateHUD();
+        });
+
+        document.getElementById("addExamItemBtn").addEventListener("click", async () => {
+            if (!this.currentExamPlanet) return;
+            const subjectName = this.currentExamPlanet.name;
+            const course = this.courseByName[subjectName];
+            const titleEl = document.getElementById("newExamTitleInput");
+            const timeEl = document.getElementById("newExamTimeInput");
+            const title = titleEl.value.trim();
+            const minutes = parseInt(timeEl.value.replace(/[^0-9]/g, ""), 10) || 30;
+            if (!title) return toast("請輸入考卷名稱", "error");
+            if (minutes < 1 || minutes > 600) return toast("限時請填 1～600 分鐘", "error");
+            try {
+                const e = (await api.createExam({ course_id: course.course_id, title, duration_min: minutes })).data;
+                this.teacherExamsBySubject[subjectName].push({
+                    id: e.exam_id, title: e.title, time: `${e.duration_min} 分鐘`, status: e.effective_status, questionCount: e.question_count,
+                });
+                titleEl.value = "";
+                timeEl.value = "";
+                this.renderTeacherExamList(subjectName);
+                toast("已建立草稿考卷，請按「編輯題目」加入題目後再發佈", "success", 4500);
+            } catch (err) {
+                toast(describeError(err), "error", 5000);
+            }
+        });
+    }
+
+    openExamEditor(subjectName) {
+        document.getElementById("teacherExamEditorTitle").innerText = `【${subjectName}】編輯考試列表`;
+        this.renderTeacherExamList(subjectName);
+        document.getElementById("teacherExamEditorModal").classList.add("active");
+    }
+
+    renderTeacherExamList(subjectName) {
+        const container = document.getElementById("teacherExamListContainer");
+        const exams = this.teacherExamsBySubject[subjectName] || [];
+        const STATUS = { draft: "草稿", published: "已發佈", ended: "已結束", closed: "已關閉" };
+
+        if (exams.length === 0) {
+            container.innerHTML = `<p style="color: #333; text-align: center; padding: 16px;">目前尚無考卷，請在上方新增第一份測驗。</p>`;
+            return;
+        }
+
+        container.innerHTML = "";
+        exams.forEach((exam) => {
+            const card = document.createElement("div");
+            card.className = "exam-item-card";
+            const act =
+                exam.status === "draft" ? `<button type="button" class="exam-item-btn" data-act="edit">編輯題目</button>
+                    <button type="button" class="exam-item-btn" data-act="publish">發佈</button>
+                    <button type="button" class="btn-cancel" data-act="delete" style="padding: 6px 10px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px;">刪除</button>`
+                : exam.status === "published" ? `<button type="button" class="exam-item-btn" data-act="close">關閉</button>` : "";
+            card.innerHTML = `
+                <div>
+                    <div class="exam-item-title">${esc(exam.title)}</div>
+                    <div class="exam-item-meta">${STATUS[exam.status] ?? exam.status} ｜ 題數：${exam.questionCount} 題 ｜ 限時：${esc(exam.time)}</div>
+                </div>
+                <div style="display: flex; gap: 8px;">${act}</div>
+            `;
+            card.querySelectorAll("[data-act]").forEach((btn) =>
+                btn.addEventListener("click", async () => {
+                    const act = btn.dataset.act;
+                    try {
+                        if (act === "edit") {
+                            this.questionEditor.open(this.courseByName[subjectName], exam);
+                            return;
+                        }
+                        if (act === "delete") {
+                            await api.deleteExam(exam.id);
+                            this.teacherExamsBySubject[subjectName] = exams.filter((e) => e.id !== exam.id);
+                        } else {
+                            const r = (await (act === "publish" ? api.publishExam(exam.id) : api.closeExam(exam.id))).data;
+                            exam.status = r.status;
+                        }
+                        this.renderTeacherExamList(subjectName);
+                        this.updateHUD();
+                    } catch (err) {
+                        const d = err.details?.[0];
+                        toast(err.code === "EXAM_PUBLISH_CHECK_FAILED" ? "還不能發佈：考卷需要先有題目（請按「編輯題目」）" : describeError(err), "error", 5000);
+                    }
+                })
+            );
+            container.appendChild(card);
+        });
+    }
+
+    // 書本點擊：考試結果列表 Modal
+    createExamResultsModalDOM() {
+        if (document.getElementById("teacherExamResultsModal")) return;
+        const modalHTML = `
+            <div id="teacherExamResultsModal" class="quiz-modal-overlay">
+                <div class="result-box" style="width: 560px;">
+                    <h3 id="teacherResultsTitle">考試結果列表</h3>
+                    <div id="teacherResultsContent"></div>
+                    <div class="modal-actions" style="margin-top: 20px;">
+                        <button type="button" class="btn-confirm" id="closeExamResultsBtn" style="width: 100%;">關閉視窗</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML("beforeend", modalHTML);
+
+        document.getElementById("closeExamResultsBtn").addEventListener("click", () => {
+            document.getElementById("teacherExamResultsModal").classList.remove("active");
+        });
+    }
+
+    async openExamResultsList(subjectName) {
+        document.getElementById("teacherResultsTitle").innerText = `【${subjectName}】考試結果列表`;
+        const container = document.getElementById("teacherResultsContent");
+        container.innerHTML = `<p style="color:#333;text-align:center;padding:20px;">載入中…</p>`;
+        document.getElementById("teacherExamResultsModal").classList.add("active");
+
+        const exams = (this.teacherExamsBySubject[subjectName] || []).filter((e) => e.status !== "draft");
+        let results = [];
+        try {
+            const lists = await Promise.all(exams.map((e) => api.examAttempts(e.id, { per_page: 100 })));
+            lists.forEach((res, i) =>
+                res.data.forEach((a) => {
+                    if (a.status === "in_progress") return;
+                    results.push({
+                        name: a.student?.username ?? a.user?.username ?? a.username ?? "（學生）",
+                        email: a.student?.email ?? a.user?.email ?? a.email ?? "",
+                        examTitle: exams[i].title,
+                        score: Number(a.total_score ?? 0),
+                        pending: Number(a.pending_manual_grading ?? 0),
+                        passed: a.passed,
+                        submittedAt: (a.submitted_at ?? "").replace("T", " ").slice(0, 16),
+                    });
+                })
+            );
+        } catch (err) {
+            container.innerHTML = `<p style="color:#b00020;text-align:center;padding:20px;">${esc(describeError(err))}</p>`;
+            return;
+        }
+        results.sort((a, b) => (a.submittedAt < b.submittedAt ? 1 : -1));
+        const graded = results.filter((r) => !r.pending);
+        const avgScore = graded.length ? Math.round(graded.reduce((sum, r) => sum + r.score, 0) / graded.length) : 0;
+        const passCount = results.filter((r) => r.passed === true).length;
+
+        const rowsHTML = results.length > 0
+            ? results.map(r => `
+                <div class="wrong-question-item" style="background: rgba(47, 56, 62, 0.85); border-color: rgba(255, 215, 0, 0.45); color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                    <div>
+                        <div style="font-weight: bold; color: #ffd700;">${esc(r.name)}${r.email ? `（${esc(r.email)}）` : ""}</div>
+                        <div style="font-size: 13px; color: #e5e7eb; margin-top: 2px;">${esc(r.examTitle)}</div>
+                        <div style="font-size: 12px; color: #9ca3af; margin-top: 2px;">繳交時間：${esc(r.submittedAt)}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="font-size: 18px; font-weight: bold; color: ${r.passed ? "#63ff7f" : "#ff6b81"};">${r.score} 分</div>
+                        <div style="font-size: 12px; color: #ddd;">${r.pending ? "待評分" : r.passed ? "及格" : "未及格"}</div>
+                    </div>
+                </div>
+            `).join("")
+            : `<p style="color: #333; text-align: center; padding: 20px;">目前尚無學生作答紀錄。</p>`;
+
+        container.innerHTML = `
+            <div class="result-stat-card">
+                <div class="result-stat-item">
+                    <p style="font-size: 14px; color: #aaa;">作答份數</p>
+                    <span>${results.length} 份</span>
+                </div>
+                <div class="result-stat-item">
+                    <p style="font-size: 14px; color: #aaa;">平均分數</p>
+                    <span style="color: #ffd700;">${avgScore} 分</span>
+                </div>
+                <div class="result-stat-item">
+                    <p style="font-size: 14px; color: #aaa;">及格份數</p>
+                    <span style="color: #63ff7f;">${passCount} 份</span>
+                </div>
+            </div>
+            <h4 style="color: #232323; margin-bottom: 10px; font-size: 16px;">學生作答明細：</h4>
+            <div style="display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto;">
+                ${rowsHTML}
+            </div>
+        `;
+    }
+
+    bindEvents() {
+        window.addEventListener("mousemove", (event) => {
+            if (
+                document.querySelector(".modal-overlay.active") ||
+                document.querySelector(".quiz-modal-overlay.active") ||
+                event.target.closest(".modal-overlay.active") ||
+                event.target.closest(".quiz-modal-overlay.active")
+            ) {
+                this.updateHoverTooltip(null);
+                document.body.style.cursor = "default";
+                return;
+            }
+
+            this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            this.raycaster.setFromCamera(this.mouse, this.camera);
+
+            const objects = this.planets.map(p => p.mesh);
+            if (this.character) objects.push(this.character.mesh);
+            if (this.createCoursePlanet) objects.push(this.createCoursePlanet.mesh);
+
+            if (this.isExamMode && this.examGroup) {
+                this.examGroup.traverse(child => {
+                    if (child.isMesh) objects.push(child);
+                });
+            }
+
+            const intersects = this.raycaster.intersectObjects(objects, true);
+
+            document.body.style.cursor = "default";
+            this.updateHoverTooltip(null);
+            this.planets.forEach(p => p.mesh.material.emissive.setHex(0x000000));
+            if (this.createCoursePlanet) {
+                this.createCoursePlanet.mesh.material.emissive.setHex(0x000000);
+            }
+            if (this.character) {
+                this.character.mesh.traverse(child => {
+                    if (child.isMesh && child.material.emissive) {
+                        child.material.emissive.setHex(0x000000);
+                    }
+                });
+            }
+            if (this.examGroup) {
+                this.examGroup.traverse(child => {
+                    if (child.isMesh && child.material.emissive) {
+                        child.material.emissive.setHex(0x000000);
+                    }
+                });
+            }
+
+            if (intersects.length > 0) {
+                const hovered = intersects[0].object;
+
+                if (
+                    this.createCoursePlanet &&
+                    (hovered === this.createCoursePlanet.mesh || this.createCoursePlanet.mesh.getObjectById(hovered.id))
+                ) {
+                    document.body.style.cursor = "pointer";
+                    this.updateHoverTooltip("創建課程", event.clientX, event.clientY);
+                    if (this.createCoursePlanet.mesh.material && this.createCoursePlanet.mesh.material.emissive) {
+                        this.createCoursePlanet.mesh.material.emissive.setHex(0xffd700);
+                        this.createCoursePlanet.mesh.material.emissiveIntensity = 0.7;
+                    }
+                    return;
+                }
+
+                let targetObj = hovered;
+                let objectType = targetObj.userData.type;
+                while (!objectType && targetObj.parent) {
+                    targetObj = targetObj.parent;
+                    objectType = targetObj.userData.type;
+                }
+
+                if (this.isExamMode && objectType === "exam_book") {
+                    document.body.style.cursor = "pointer";
+                    this.updateHoverTooltip("考試結果列表", event.clientX, event.clientY);
+                    targetObj.traverse(child => {
+                        if (child.isMesh && child.material.emissive) {
+                            child.material.emissive.setHex(0x444444);
+                        }
+                    });
+                    return;
+                }
+
+                if (this.isExamMode && objectType === "exam_pencil") {
+                    document.body.style.cursor = "pointer";
+                    this.updateHoverTooltip("編輯考試列表", event.clientX, event.clientY);
+                    targetObj.traverse(child => {
+                        if (child.isMesh && child.material.emissive) {
+                            child.material.emissive.setHex(0x444444);
+                        }
+                    });
+                    return;
+                }
+
+                if (hovered.userData.type === "planet") {
+                    document.body.style.cursor = "pointer";
+                    if (hovered.material && hovered.material.emissive) {
+                        hovered.material.emissive.setHex(0xffaa00);
+                        hovered.material.emissiveIntensity = 0.5;
+                    }
+                } else if (this.character && (hovered === this.character.mesh || this.character.mesh.getObjectById(hovered.id))) {
+                    document.body.style.cursor = "pointer";
+                }
+            }
+        });
+
+        window.addEventListener("click", (event) => {
+            if (this.isAnimating) return;
+            if (event.target.closest(".modal-box") || event.target.closest(".quiz-box") || event.target.closest(".result-box")) return;
+            if (document.querySelector(".modal-overlay.active") || document.querySelector(".quiz-modal-overlay.active")) return;
+
+            this.mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            this.mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            this.raycaster.setFromCamera(this.mouse, this.camera);
+
+            const objects = this.planets.map(p => p.mesh);
+            if (this.character) objects.push(this.character.mesh);
+            if (this.createCoursePlanet) objects.push(this.createCoursePlanet.mesh);
+
+            if (this.isExamMode && this.examGroup) {
+                this.examGroup.traverse(child => {
+                    if (child.isMesh) objects.push(child);
+                });
+            }
+
+            const intersects = this.raycaster.intersectObjects(objects, true);
+            if (intersects.length === 0) return;
+
+            const clicked = intersects[0].object;
+
+            if (
+                this.createCoursePlanet &&
+                (clicked === this.createCoursePlanet.mesh || clicked.parent === this.createCoursePlanet.mesh)
+            ) {
+                document.getElementById("createCourseModal").classList.add("active");
+                return;
+            }
+
+            if (this.character && (clicked === this.character.mesh || this.character.mesh.getObjectById(clicked.id))) {
+                this.profileModal.open(this.user);
+                return;
+            }
+
+            if (clicked.userData.type === "exam_pencil" || clicked.parent?.userData.type === "exam_pencil") {
+                if (this.currentExamPlanet) {
+                    this.openExamEditor(this.currentExamPlanet.name);
+                }
+                return;
+            }
+
+            if (clicked.userData.type === "exam_book" || clicked.parent?.userData.type === "exam_book") {
+                if (this.currentExamPlanet) {
+                    this.openExamResultsList(this.currentExamPlanet.name);
+                }
+                return;
+            }
+
+            if (clicked.userData.type === "planet") {
+                if (this.isAnimating || this.isExamMode) return;
+                const targetIndex = this.planets.findIndex(p => p.mesh === clicked || p.mesh.getObjectById(clicked.id));
+                if (targetIndex !== -1) {
+                    if (targetIndex !== this.currentIndex) return;
+                    this.isAnimating = true;
+                    const targetPlanet = this.planets[targetIndex];
+                    if (targetPlanet) {
+                        this.enterExamScene(targetPlanet);
+                    }
+                }
+            }
+        });
+    }
+
+    nextPlanet() {
+        if (this.isExamMode || this.isAnimating || this.planets.length === 0) return;
+        this.currentIndex++;
+        if (this.currentIndex >= this.planets.length) {
+            this.currentIndex = 0;
+        }
+        slidePlanets(this.planets, this.currentIndex);
+        this.updateHUD();
+        setTimeout(() => {
+            this.updateCharacter();
+        }, 1000);
+    }
+
+    previousPlanet() {
+        if (this.isExamMode || this.isAnimating || this.planets.length === 0) return;
+        this.currentIndex--;
+        if (this.currentIndex < 0) {
+            this.currentIndex = this.planets.length - 1;
+        }
+        slidePlanets(this.planets, this.currentIndex);
+        this.updateHUD();
+        setTimeout(() => {
+            this.updateCharacter();
+        }, 1000);
+    }
+
+    update() {
+        if (this.starField) {
+            this.starField.rotation.y += 0.0002;
+        }
+        this.planets.forEach(planet => {
+            planet.mesh.rotation.y += 0.005;
+        });
+        if (this.createCoursePlanet) {
+            this.createCoursePlanet.mesh.rotation.y += 0.005;
+        }
+        this.updateCharacter();
+    }
+}

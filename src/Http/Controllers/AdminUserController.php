@@ -33,7 +33,7 @@ final class AdminUserController
     /** POST /admin/users（臨時密碼只在這次回應出現，不可快取） */
     public function store(Request $request): Response
     {
-        return Response::created($this->service->create($request->body()));
+        return Response::created($this->service->create(Auth::id(), $request->body()));
     }
 
     /** PATCH /admin/users/{user_id} */

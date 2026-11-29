@@ -184,7 +184,9 @@ function smokeCleanup(PDO $pdo): void
     $pdo->exec("DELETE FROM exams WHERE course_id IN {$courses} OR title LIKE '[smoke]%'");
     $pdo->exec("DELETE q FROM questions q JOIN chapters ch ON ch.chapter_id = q.chapter_id WHERE ch.course_id IN {$courses}");
     $pdo->exec("DELETE FROM courses WHERE name LIKE '[smoke]%'");
-    $pdo->exec("DELETE FROM users WHERE email LIKE 'smoke+%@example.test'");
+    // 管理操作紀錄：只清掉「對象是測試資料」的那幾筆，真正的操作紀錄不動
+    $pdo->exec("DELETE FROM audit_logs WHERE detail LIKE '%smoke+%@example.test%' OR detail LIKE '%[smoke]%'");
+    $pdo->exec("DELETE FROM users WHERE email LIKE 'smoke+%@example.test'");   // teacher_reviews 隨使用者連帶刪除
     $pdo->exec("DELETE FROM tags WHERE name LIKE '[smoke]%'");
     $pdo->commit();
 }
