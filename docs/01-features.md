@@ -41,6 +41,7 @@
 | F-24 | 管理操作紀錄 | 管理員 | P1 |
 | F-25 | 全站數據 | 管理員 | P1 |
 | F-26 | 管理員後台畫面（`/admin`） | 管理員 | P1 |
+| F-27 | 速率限制與正式環境硬化（登入失敗鎖定、註冊限流、安全標頭） | 全部、維運 | P1 |
 
 ---
 
@@ -55,6 +56,7 @@
 **規則摘要**
 - 自行註冊只能得到 `student` 角色，前端傳來的 `role` 一律忽略。
 - 密碼以 `password_hash()` 儲存，登入用 `password_verify()`；不得出現在任何 response 或 log。
+- 登入失敗過多會被限流（429）或暫時鎖定，見 [F-27](#f-27-速率限制與正式環境硬化--p1)。
 - 登入成功後 `session_regenerate_id(true)`，並產生 CSRF token（見 [05 §5](05-architecture.md#5-認證與安全)）。
 - 登入失敗一律回同一種訊息，不透露「帳號不存在」或「密碼錯誤」。
 - 帳號若標記為「須先改密碼」（`must_change_password = 1`），登入仍會成功，response 帶 `must_change_password: true`；在改密碼之前只能使用 `GET /me`、`PUT /me/password`、`POST /auth/logout`（見 F-22）。
@@ -486,3 +488,18 @@
 | 修改密碼 | 對話框 |
 
 **限制**：手機寬度可用，但表格會在容器內橫向捲動；停用、改身份、重設密碼會先跳出確認。老師的操作畫面（出題、組卷、評分、統計）仍未提供。
+
+## F-27 速率限制與正式環境硬化 — P1
+
+來源：滲透測試報告（2026-11-29）的 F-1～F-4。
+
+- **登入失敗限流**（只計算失敗，且在比對密碼**之前**檢查，所以被限制期間連正確密碼也不放行）：
+  - 同一 IP + 同一 Email：60 秒內 5 次失敗 → `429 TOO_MANY_REQUESTS`，帶 `Retry-After`。
+  - 同一 Email：15 分鐘內 10 次失敗 → 帳號暫時鎖定 15 分鐘（自動解除），並在操作紀錄寫入 `auth.login_locked`（只有真實存在的帳號才寫）。
+  - 同一 IP：15 分鐘內 30 次失敗（擋撞庫）。
+  - 登入成功會清掉該帳號的失敗計數。
+- **註冊限流**：`POST /auth/register` 每 IP 每小時 20 次；`POST /auth/register-teacher` 每 IP 每小時 5 次（含失敗的嘗試）。這同時降低 Email 列舉（`EMAIL_TAKEN`）的可利用性。
+- 所有門檻可由 `.env` 調整（`RATE_LIMIT_*`），`RATE_LIMIT_ENABLED=false` 可關閉（只建議本機測試）。
+- **安全標頭**：API 與前端頁面都送 `X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy`、`Permissions-Policy`；HTTPS 才送 `Strict-Transport-Security`。
+- **正式環境**：`APP_ENV=production` 時即使 `APP_DEBUG=true` 也不會在 500 回應附上除錯資訊；HTTPS 下 session cookie 自動加 `Secure`（也可用 `SESSION_SECURE=true` 強制）。
+- 取捨：Email 鎖定會讓別人能暫時把你鎖在外面（最多 15 分鐘）；註冊的 `EMAIL_TAKEN` 仍會洩漏 Email 是否已註冊，靠註冊限流降低風險。

@@ -11,6 +11,7 @@ SET NAMES utf8mb4;
 -- 請在「剛匯入 schema.sql 之後」使用本檔；若已匯入過完整 seed.sql，請先重新匯入 schema.sql
 DELETE FROM courses;
 DELETE FROM audit_logs;
+DELETE FROM rate_limits;
 DELETE FROM teacher_reviews;
 DELETE FROM users;
 

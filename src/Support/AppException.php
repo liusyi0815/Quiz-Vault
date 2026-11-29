@@ -11,6 +11,7 @@ final class AppException extends \RuntimeException
         public readonly string $errorCode,
         string $message,
         public readonly array $details = [],
+        public readonly array $headers = [],   // 例如 429 的 Retry-After
     ) {
         parent::__construct($message);
     }

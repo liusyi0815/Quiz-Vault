@@ -16,6 +16,7 @@ SET NAMES utf8mb4;
 -- DROP 順序已是「子表先、父表後」，即使外鍵檢查是開啟的也能執行
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS rate_limits;
 DROP TABLE IF EXISTS audit_logs;
 DROP TABLE IF EXISTS teacher_reviews;
 DROP TABLE IF EXISTS bookmarks;
@@ -327,4 +328,18 @@ CREATE TABLE audit_logs (
   KEY ix_audit_action (action, created_at),
   CONSTRAINT fk_audit_actor
     FOREIGN KEY (actor_id) REFERENCES users (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 17. rate_limits 速率限制計數（登入失敗、註冊次數）
+--     固定時間窗：window_start 起算 N 秒內累積 hits；過期後第一次再來就歸零重算
+--     key_hash 是 IP／Email 的 SHA-256，資料表裡看不到明文
+-- ------------------------------------------------------------
+CREATE TABLE rate_limits (
+  bucket       VARCHAR(40) NOT NULL,
+  key_hash     CHAR(64)    NOT NULL,
+  hits         INT UNSIGNED NOT NULL DEFAULT 0,
+  window_start DATETIME    NOT NULL,
+  PRIMARY KEY (bucket, key_hash),
+  KEY ix_rate_window (window_start)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

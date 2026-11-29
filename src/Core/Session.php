@@ -34,7 +34,7 @@ final class Session
         session_set_cookie_params([
             'lifetime' => 0,                                  // 關閉瀏覽器就失效
             'path'     => '/',
-            'secure'   => self::$request?->isHttps() ?? false, // 正式環境（HTTPS）自動加上 Secure
+            'secure'   => Config::bool('SESSION_SECURE') || (self::$request?->isHttps() ?? false), // HTTPS 自動加上 Secure；放在會吃掉 HTTPS 的代理後面時，設 SESSION_SECURE=true 強制
             'httponly' => true,
             'samesite' => 'Lax',
         ]);

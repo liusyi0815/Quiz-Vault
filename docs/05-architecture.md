@@ -133,6 +133,13 @@ public function submit(int $attemptId, int $userId, array $finalAnswers): array
 | `DB_PASS` | 必填 | |
 | `DB_CHARSET` | `utf8mb4` | |
 | `SESSION_NAME` | `QUIZSESSID` | |
+| `SESSION_SECURE` | `false` | 正式環境（HTTPS）設 `true`；走 HTTPS 時即使沒設也會自動加 `Secure` |
+| `TRUST_FORWARDED_FOR` | `false` | 只有放在會覆寫 `X-Forwarded-For` 的反向代理後面才設 `true`，否則會被偽造 IP 繞過限流 |
+| `RATE_LIMIT_ENABLED` | `true` | `false` 關閉速率限制（只建議本機測試） |
+| `RATE_LIMIT_LOGIN_PAIR_MAX` / `_WINDOW` | `5` / `60` | IP+Email 的登入失敗次數與秒數 |
+| `RATE_LIMIT_LOGIN_EMAIL_MAX` / `_WINDOW` | `10` / `900` | Email 的登入失敗（達上限即暫時鎖定） |
+| `RATE_LIMIT_LOGIN_IP_MAX` / `_WINDOW` | `30` / `900` | IP 的登入失敗 |
+| `RATE_LIMIT_REGISTER_MAX` / `_TEACHER_MAX` / `_WINDOW` | `20` / `5` / `3600` | 註冊與老師申請（每 IP） |
 | `SESSION_LIFETIME` | `7200` | 閒置 2 小時後失效 |
 | `ATTEMPT_GRACE_SECONDS` | `5` | 逾時寬限，見 [04 §7.3](04-behavior.md#73-截止時間) |
 | `DEFAULT_PAGE_SIZE` | `20` | 分頁預設 |
@@ -297,7 +304,9 @@ volumes:
 ### 9.3 展示／正式環境
 
 - Apache + PHP-FPM（或 `mod_php`）；啟用 HTTPS，Cookie 加上 `secure`。
-- `APP_ENV=production`、`APP_DEBUG=false`；PHP 設定 `display_errors=Off`。
+- `APP_ENV=production`、`APP_DEBUG=false`；PHP 設定 `display_errors=Off`。（`production` 時即使 `APP_DEBUG=true`，500 回應也不會帶除錯資訊。）
+- 安全標頭：API 由 `Response` 送出；前端頁面由 `public/router.php`（`php -S`）或 `public/.htaccess`（Apache，需 `mod_headers`）送出，內容見 `src/Support/SecurityHeaders.php`。CSP 允許 Google Fonts 的樣式與字型，其餘只允許同源。
+- 反向代理後面：設 `TRUST_FORWARDED_FOR=true`，並確認代理會覆寫（而不是附加）使用者送來的 `X-Forwarded-For`。
 - 以 `quiz_admin` 套 migration，網站使用 `quiz_app`。
 - **備份**：`mysqldump --single-transaction --routines quiz_system > backup.sql`，期末前至少演練一次還原。
 - **部署順序**：備份 → 套 migration → 更新程式 → smoke test（`GET /health`、登入、查課程列表）。

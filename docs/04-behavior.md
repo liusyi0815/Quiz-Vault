@@ -563,14 +563,14 @@ LIMIT 100;
 
 ## 15. 管理員操作與稽核
 
-**哪些操作會寫入 `audit_logs`**：建立帳號、改角色或停用／恢復（只在有實際變更時）、重設密碼、核准或退回老師、刪除標籤。對應的 `action` 與 `detail` 見 [03 §3.22](03-api.md#322-m6-的實際行為)。
+**哪些操作會寫入 `audit_logs`**：建立帳號、改角色或停用／恢復（只在有實際變更時）、重設密碼、核准或退回老師、刪除標籤；另外，帳號因登入失敗過多被暫時鎖定時，系統會自動寫一筆 `auth.login_locked`（見 §16）。對應的 `action` 與 `detail` 見 [03 §3.22](03-api.md#322-m6-的實際行為)。
 
 **原則**
 1. **同一個 transaction**：業務變更與稽核寫入一起 commit 或一起 rollback。不會出現「做了沒紀錄」，也不會出現「紀錄了但操作其實失敗」。
 2. **失敗與無變更不記**：驗證失敗、`CANNOT_MODIFY_SELF`、`LAST_ADMIN`、`NOT_PENDING`、404、以及重送相同內容的 `PATCH`，都不寫紀錄。
 3. **不記密碼**：臨時密碼、申請密碼不進 `detail`；`detail` 只放 Email、角色、原因等辨識與說明用的資訊。
 4. **只新增**：沒有任何修改或刪除紀錄的 API，資料表也沒有更新用的程式路徑。
-5. **IP**：記錄 `REMOTE_ADDR`（連線本身的位址）。不採用 `X-Forwarded-For`，因為它可被使用者偽造；放在反向代理後面時，需另行設定可信任的代理。
+5. **IP**：預設記錄 `REMOTE_ADDR`（連線本身的位址）。不採用 `X-Forwarded-For`，因為它可被使用者偽造；放在反向代理後面時，設 `TRUST_FORWARDED_FOR=true` 才取該標頭最後一段。
 6. **`target_id` 不設外鍵**：對象可以是使用者或標籤，標籤被刪除後紀錄仍要留著，所以只存編號與類型，辨識資訊放在 `detail`。
 
 **併發**
@@ -581,3 +581,30 @@ LIMIT 100;
 | 被退回者重新申請的同時，管理員在處理 | 狀態被蓋掉 | 重新申請的 `UPDATE` 條件含 `approval_status = 'rejected'`，與審核的鎖互斥 |
 
 **全站數據**：`overview` 只做 `COUNT`／`SUM` 彙總；每日作答量以 `DATE(started_at)`、`DATE(submitted_at)` 分組，日期補 0 在 PHP 端以 `APP_TIMEZONE` 完成，資料庫與應用程式使用同一時區（連線時 `SET time_zone`）。
+
+## 16. 速率限制與暫時鎖定
+
+實作：`RateLimiter`（計數）＋ `AuthThrottle`（規則），資料表 `rate_limits`（[02 §1.4](02-database.md)）。
+
+**計數方式**：固定視窗。用 `INSERT … ON DUPLICATE KEY UPDATE` 一個指令完成「新增或加一」，視窗是否過期以**資料庫的 `NOW()`** 判斷（不用 PHP 的時間，避免兩邊時鐘不一致）。key 先做 SHA-256 再存。
+
+| 規則 | 計數桶 | 上限 | 視窗 | 超過時 |
+| --- | --- | --- | --- | --- |
+| 登入失敗（IP + Email） | `login_pair` | 5 | 60 秒 | 429，`Retry-After` ≤ 60 |
+| 登入失敗（Email） | `login_email` | 10 | 15 分鐘 | 429，帳號暫時鎖定；真實帳號寫入 `auth.login_locked` |
+| 登入失敗（IP） | `login_ip` | 30 | 15 分鐘 | 429 |
+| 註冊 | `register` | 20 | 1 小時 | 429 |
+| 老師申請 | `register_teacher` | 5 | 1 小時 | 429 |
+
+**登入流程中的位置**
+1. Email 轉小寫 → 先檢查三個桶（任何一個已達上限就直接回 429，**不比對密碼**）。
+2. 比對密碼（帳號不存在也會做一次 dummy bcrypt，維持原本的防時序列舉）。
+3. 失敗：三個桶各加一；`login_email` 剛好達到上限且帳號存在 → 寫一筆 `auth.login_locked`（只在達到上限的那一次寫，不會每次都寫）。
+4. 成功：清掉 `login_pair` 與 `login_email`。`login_ip` 不清，避免攻擊者用自己的帳號登入來重置 IP 計數。
+
+**設計重點**
+- 只算「失敗」，正常使用者不受影響；不存在的 Email 一樣計數，所以「被鎖」不能用來判斷帳號是否存在。
+- 鎖定是自動解除的（沒有「永久鎖定」，避免管理員被惡意鎖死）。
+- IP 取自 `REMOTE_ADDR`；只有 `.env` 設 `TRUST_FORWARDED_FOR=true`（確定前面有會覆寫 `X-Forwarded-For` 的反向代理）才取該標頭**最後一段**，否則攻擊者可以偽造標頭繞過限制。
+- `RATE_LIMIT_ENABLED=false` 時所有檢查直接略過（測試用）。
+

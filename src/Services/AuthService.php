@@ -22,11 +22,13 @@ final class AuthService
     public function __construct(
         private readonly UserRepository $users = new UserRepository(),
         private readonly TeacherReviewRepository $reviews = new TeacherReviewRepository(),
+        private readonly AuthThrottle $throttle = new AuthThrottle(),
     ) {
     }
 
     public function register(array $input): array
     {
+        $this->throttle->registerAttempt(false);   // 滲透測試 F-2：每個 IP 每小時有上限
         $v = Validator::validate($input, [
             'username' => 'required|trim|max:50',
             'email'    => 'required|email|trim|max:100',
@@ -51,6 +53,7 @@ final class AuthService
      */
     public function registerTeacher(array $input): array
     {
+        $this->throttle->registerAttempt(true);
         $v = Validator::validate($input, [
             'username'         => 'required|trim|max:50',
             'email'            => 'required|email|trim|max:100',
@@ -78,13 +81,19 @@ final class AuthService
             'password' => 'required|maxbytes:200',
         ]);
 
-        $user = $this->users->findByEmail(strtolower($v['email']));
+        $email = strtolower($v['email']);
+        // 滲透測試 F-1：先看有沒有被限流（被擋時連正確密碼也不會比對、不會登入）
+        $this->throttle->assertLoginAllowed($email);
+
+        $user = $this->users->findByEmail($email);
         $valid = password_verify($v['password'], $user['password_hash'] ?? self::DUMMY_HASH);
 
         // 帳號不存在與密碼錯誤回同一種訊息，不透露哪一個
         if ($user === null || !$valid) {
+            $this->throttle->recordLoginFailure($email);
             throw new AppException(401, 'INVALID_CREDENTIALS', 'Email 或密碼錯誤');
         }
+        $this->throttle->recordLoginSuccess($email);
         // 審核狀態只在密碼正確之後才說明，避免有人用別人的 Email 試探
         if ($user['approval_status'] === 'pending') {
             throw new AppException(403, 'ACCOUNT_PENDING', '老師申請審核中，通過後就可以登入');

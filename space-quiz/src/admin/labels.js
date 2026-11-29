@@ -14,6 +14,7 @@ export const ACTIONS = {
     "teacher.approve": "核准老師",
     "teacher.reject": "退回老師",
     "tag.delete": "刪除標籤",
+    "auth.login_locked": "登入失敗過多，帳號暫時鎖定",
 };
 
 /** 操作紀錄的「詳細」欄：把 detail 轉成一句人看得懂的話 */
@@ -38,6 +39,8 @@ export function describeAudit(log) {
         }
         case "tag.delete":
             return `刪除標籤「${d.name ?? ""}」，原本用在 ${d.question_count ?? 0} 題`;
+        case "auth.login_locked":
+            return `${d.email ?? "某帳號"} 連續登入失敗，暫時鎖定 ${d.minutes ?? 15} 分鐘`;
         default:
             return JSON.stringify(d);
     }

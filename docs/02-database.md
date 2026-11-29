@@ -4,7 +4,7 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 
 ## 1. 資料表總覽
 
-### 1.1 十六張資料表
+### 1.1 十七張資料表
 
 | # | 資料表 | 性質 | 說明 |
 | --- | --- | --- | --- |
@@ -23,7 +23,8 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | 13 | `attempt_answer_options` | 交易明細（多對多） | 客觀題勾選了哪些選項 |
 | 14 | `bookmarks` | 關聯（多對多，帶屬性） | 收藏題目與筆記 |
 | 15 | `teacher_reviews` | 交易（歷史） | 老師申請的每一次核准或退回，含原因（M6，F-23） |
-| 16 | `audit_logs` | 交易（歷史） | 管理員的操作紀錄，只新增（M6，F-24） |
+| 16 | `audit_logs` | 交易（歷史） | 管理員的操作紀錄，只新增（M6，F-24）；帳號因登入失敗過多被暫時鎖定也記在這裡 |
+| 17 | `rate_limits` | 暫存計數 | 速率限制的固定視窗計數（登入失敗、註冊次數）；可隨時清空，不放業務資料（F-27） |
 
 ### 1.2 欄位重點
 
@@ -41,6 +42,7 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | `exam_attempts` | `attempt_id` PK、`(exam_id, user_id, attempt_no)` UNIQUE、`started_at`、`submitted_at`、`total_score`、`status` |
 | `teacher_reviews` | `review_id` PK、`user_id` FK（被審核的老師）、`admin_id` FK、`decision`、`reason_code`、`reason_note` |
 | `audit_logs` | `log_id` PK、`actor_id` FK、`action`、`target_type`、`target_id`（不設外鍵）、`detail`（JSON 文字）、`ip` |
+| `rate_limits` | `(bucket, key_hash)` PK、`hits`、`window_start`；不設外鍵 |
 | `attempt_answers` | `answer_id` PK、`(attempt_id, question_id)` UNIQUE、`answer_text`、`is_correct`、`score_awarded` |
 | `attempt_answer_options` | `(answer_id, option_id)` PK |
 | `bookmarks` | `(user_id, question_id)` PK、`note` |
@@ -231,8 +233,19 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | `target_type` | VARCHAR(30) | 是 | — | — | 對象種類（user／tag…） |
 | `target_id` | INT UNSIGNED | 是 | — | — | 對象 id；**不設外鍵**（對象被刪除後紀錄仍要保留） |
 | `detail` | TEXT | 是 | — | — | JSON 格式的文字（變更前後、數量等）；**絕不含密碼** |
-| `ip` | VARCHAR(45) | 是 | — | — | 來源 IP（只取 REMOTE_ADDR，不信任 X-Forwarded-For） |
+| `ip` | VARCHAR(45) | 是 | — | — | 來源 IP（預設只取 REMOTE_ADDR；放在可信任的反向代理後面並設 `TRUST_FORWARDED_FOR=true` 時，才取 X-Forwarded-For 最後一段） |
 | `created_at` | DATETIME | 否 | CURRENT_TIMESTAMP | — | 發生時間 |
+
+> `action = 'auth.login_locked'` 的紀錄是系統自己寫的：`actor_id` 與 `target_id` 都是被鎖定的使用者，`detail` 含 `email`、`minutes`、`failures`。
+
+**17. `rate_limits`（速率限制計數）**
+
+| 欄位 | 型別 | NULL | 預設 | 鍵 | 說明 |
+| --- | --- | --- | --- | --- | --- |
+| `bucket` | VARCHAR(40) | 否 | — | PK | 計數桶：`login_pair`（IP+帳號）、`login_email`（帳號）、`login_ip`（IP）、`register`、`register_teacher` |
+| `key_hash` | CHAR(64) | 否 | — | PK | 計數對象（IP、Email 或兩者組合）的 SHA-256；**不存明文**，避免這張表變成 Email／IP 清單 |
+| `hits` | INT UNSIGNED | 否 | 1 | — | 此視窗內的次數 |
+| `window_start` | DATETIME | 否 | CURRENT_TIMESTAMP | — | 視窗開始時間；超過視窗長度就重新從 1 計算（固定視窗） |
 
 > `UK*` 表示該欄位屬於複合唯一鍵：`exam_attempts (exam_id, user_id, attempt_no)`、`attempt_answers (attempt_id, question_id)`。純關聯表（修課、題目標籤、考卷題目、勾選選項、收藏）的複合主鍵已標為 PK。
 
@@ -307,6 +320,7 @@ erDiagram
 | `teacher_reviews.user_id` → `users` | CASCADE | 審核歷史隨被審核的帳號消失（使用者實際上不會被刪，主要讓測試資料能清乾淨） |
 | `teacher_reviews.admin_id` → `users` | RESTRICT | 審核過別人的管理員不可被刪除 |
 | `audit_logs.actor_id` → `users` | RESTRICT | **操作紀錄是稽核證據**，操作過的管理員不可被刪除 |
+| （`rate_limits` 無外鍵） | — | 計數以雜湊值為 key，與使用者表脫鉤；不存在的 Email 也要能計數，才不會洩漏帳號是否存在 |
 
 ## 3. 補充
 
@@ -347,7 +361,7 @@ ALTER TABLE attempt_answers
 | `exam_attempts (exam_id, user_id, attempt_no)` | 保證序號不重複，並在併發下作為最後防線 |
 | `attempt_answers (attempt_id, question_id)` | 一次作答中每題只有一筆，支援 `INSERT ... ON DUPLICATE KEY UPDATE` 暫存 |
 
-> `users.is_active`（使用者有歷史外鍵不能硬刪，只能停用）、`users.must_change_password`（F-22）與上述 CHECK 約束，是相較於最初草案**新增**的。已匯入舊版 `schema.sql` 的資料庫，請依序執行 `database/migrations/` 裡尚未執行過的檔案（每個只能執行一次）：[`001_add_must_change_password.sql`](../database/migrations/001_add_must_change_password.sql)（F-22 的 `must_change_password`）、[`002_m6_admin.sql`](../database/migrations/002_m6_admin.sql)（M6：`users` 的審核欄位、`teacher_reviews`、`audit_logs`）；或直接重新匯入 `schema.sql` + `seed.sql`（**會清空資料**）。
+> `users.is_active`（使用者有歷史外鍵不能硬刪，只能停用）、`users.must_change_password`（F-22）與上述 CHECK 約束，是相較於最初草案**新增**的。已匯入舊版 `schema.sql` 的資料庫，請依序執行 `database/migrations/` 裡尚未執行過的檔案（每個只能執行一次）：[`001_add_must_change_password.sql`](../database/migrations/001_add_must_change_password.sql)（F-22 的 `must_change_password`）、[`002_m6_admin.sql`](../database/migrations/002_m6_admin.sql)（M6：`users` 的審核欄位、`teacher_reviews`、`audit_logs`）、[`003_rate_limits.sql`](../database/migrations/003_rate_limits.sql)（`rate_limits`，速率限制）；或直接重新匯入 `schema.sql` + `seed.sql`（**會清空資料**）。
 
 ### 3.2 索引
 
@@ -377,6 +391,7 @@ ALTER TABLE attempt_answers
 | `audit_logs` | `ix_audit_created (created_at)` | 操作紀錄依時間列出、依日期區間篩選 |
 | `audit_logs` | `ix_audit_actor (actor_id, created_at)` | 某位管理員的操作；外鍵 |
 | `audit_logs` | `ix_audit_action (action, created_at)` | 依動作篩選 |
+| `rate_limits` | `ix_rate_window (window_start)` | 清除過期的計數（隨機 1% 的請求順手刪一天前的列） |
 
 > 刻意**沒有**索引的：`exams.start_time` / `end_time`（開放時段是對單一考卷判斷，不做範圍掃描）、`questions.content`（全文搜尋目前用 `LIKE`，題庫規模小；變大再改 `FULLTEXT`）、`audit_logs.target_type / target_id`（目前沒有「看某個對象的所有紀錄」的畫面）。
 
@@ -544,7 +559,7 @@ LIMIT ? OFFSET ?;
 | 多老師授課 | 新增 `course_teachers (course_id, user_id)`，取代 `courses.teacher_id` |
 | 公告 | 新增 `announcements`（M6 未做，仍是預留） |
 | 學校與班級（F-20） | 新增 `schools`、`classes`、`class_members`；指派老師、批次匯入學生、轉班 |
-| 登入失敗限流 | 新增 `login_attempts (email, ip, attempted_at)`，或改用快取；目前沒有（見 §3.10） |
+| 限流改用快取 | 流量大時把 `rate_limits` 換成 APCu／Redis（介面都在 `RateLimiter`，換掉內部即可）；目前用資料表，免安裝額外服務 |
 | 老師邀請碼 | 新增 `invite_codes (code_hash, expires_at, used_by)`，核准前先比對（設計稿有欄位、後端未做） |
 | 題目錯誤回報 | 新增 `question_reports` |
 | 登入紀錄 | 新增 `login_logs` |
@@ -593,7 +608,7 @@ XAMPP 內建的「MySQL」其實是 **MariaDB**（XAMPP 8.x 多為 10.4）。本
 
 1. **`chapters` 沒有 `(course_id, name)` 唯一鍵，應用層也沒有擋同名章節**：同一課程可以有兩個同名章節。影響在題目匯入：CSV 用章節名稱對應章節（不分大小寫、忽略前後空白），遇到同名章節只會對到其中一個。要根治可加 `UNIQUE (course_id, name)` 並在 `ChapterService` 回 409，但既有資料要先清掉重複。`courses` 也沒有名稱唯一鍵，不同老師開同名課程是合理的。
 2. **`exam_attempts.total_score` 是冗餘欄位**：與明細加總不同步的風險由「同一 transaction 重算」控制，沒有用觸發器（XAMPP 環境不容易維護）。
-3. **沒有登入失敗次數的資料表**：目前不限流，暴力猜密碼只靠 bcrypt 的運算成本；上線前建議加（見 §3.7）。
+3. **速率限制用固定視窗，且鎖定可被濫用**：`rate_limits` 是固定視窗計數，視窗交界處最多可能短時間通過約兩倍次數；而且任何人都能對別人的 Email 連續亂猜，把對方暫時鎖在外面（最多 15 分鐘，自動解除，並寫入 `auth.login_locked`）。這是為了防暴力破解接受的代價。多人共用同一個 IP（學校網路）時，IP 上限（15 分鐘 30 次失敗、註冊每小時 20 次）可能互相影響，可用 `.env` 調高。
 4. **`audit_logs` 與 `attempt_*` 只增不減**：沒有封存或清理機制；長期營運需要定期歸檔（例如依 `created_at` 分區或匯出後刪除舊資料）。
 5. **只有 `users` 記錄 `is_active`，課程、考卷沒有停用旗標**：課程只能在「沒有章節與考卷」時刪除；考卷以 `closed` 表示結束。
 6. **時間以 `DATETIME` 存本地時間（+08:00）**，沒有存時區：若系統日後跨時區使用，需要整批轉成 UTC，並改 `SET time_zone` 慣例。

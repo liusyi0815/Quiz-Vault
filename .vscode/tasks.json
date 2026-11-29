@@ -52,6 +52,12 @@
       "problemMatcher": []
     },
     {
+      "label": "冒煙測試（M8 速率限制與安全標頭）",
+      "type": "shell",
+      "command": "php tests/smoke_m8.php",
+      "problemMatcher": []
+    },
+    {
       "label": "結算逾時作答",
       "type": "shell",
       "command": "php bin/finalize_overdue.php",

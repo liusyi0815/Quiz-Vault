@@ -31,13 +31,13 @@ final class Response
         return new self(204, null);
     }
 
-    public static function error(int $status, string $code, string $message, array $details = [], array $extra = []): self
+    public static function error(int $status, string $code, string $message, array $details = [], array $extra = [], array $headers = []): self
     {
         $error = ['code' => $code, 'message' => $message];
         if ($details !== []) {
             $error['details'] = $details;
         }
-        return new self($status, ['error' => $error + $extra]);
+        return new self($status, ['error' => $error + $extra], $headers);
     }
 
     public function send(): void
@@ -45,7 +45,7 @@ final class Response
         http_response_code($this->status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');          // API 回應（含臨時密碼）不得被快取
-        header('X-Content-Type-Options: nosniff');
+        \App\Support\SecurityHeaders::send(api: true);
         foreach ($this->headers as $name => $value) {
             header($name . ': ' . $value);
         }

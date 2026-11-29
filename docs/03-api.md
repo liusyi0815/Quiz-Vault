@@ -154,6 +154,8 @@
 
 `POST /auth/login`
 
+> 速率限制：同一 IP＋Email 60 秒內失敗 5 次、同一 Email 15 分鐘內失敗 10 次、同一 IP 15 分鐘內失敗 30 次，會回 `429 TOO_MANY_REQUESTS`（附 `Retry-After`）；被限制期間連正確密碼也不放行。`/auth/register` 每 IP 每小時 20 次、`/auth/register-teacher` 每 IP 每小時 5 次。詳見 [04 §16](04-behavior.md)。
+
 ```json
 { "email": "s001@example.edu.tw", "password": "P@ssw0rd!" }
 ```
@@ -744,6 +746,7 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 | `user.reset_password` | user | `email` |
 | `teacher.approve` / `teacher.reject` | user | `email`、`reason_code`、`reason_note` |
 | `tag.delete` | tag | `name`、`question_count`（刪除前用在幾題） |
+| `auth.login_locked` | user | `email`、`minutes`（鎖定分鐘數）、`failures`；由系統在登入失敗過多時自動寫入，`actor_id` 為被鎖定的使用者本人 |
 
 **全站數據（F-25）**
 
@@ -772,6 +775,7 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 | 403 | `FORBIDDEN` | 角色或擁有權不足 |
 | 403 | `CSRF_FAILED` | 缺少或錯誤的 `X-CSRF-Token` |
 | 404 | `NOT_FOUND` | 資源不存在，或對該使用者視為不存在 |
+| 429 | `TOO_MANY_REQUESTS` | 超過速率限制（登入失敗過多、註冊太頻繁）；回應標頭 `Retry-After: <秒數>`，`message` 會寫還要等多久 |
 | 405 | `METHOD_NOT_ALLOWED` | 路徑存在但方法不支援 |
 | 429 | `RATE_LIMITED` | 請求過於頻繁（P2，登入防爆破） |
 | 500 | `INTERNAL_ERROR` | 未預期錯誤，回傳 `request_id`，不外洩 SQL |

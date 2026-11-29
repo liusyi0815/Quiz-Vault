@@ -1,4 +1,18 @@
-# 前端（Vite build）放在 public/ 時使用：/admin 對應到管理後台頁面 admin.html
+# 前端（Vite build）放在 public/ 時使用：
+#   1. /admin 對應到管理後台頁面 admin.html
+#   2. 前端頁面（html）加上安全標頭（需要 mod_headers；XAMPP 預設有開）
 # 開發用的 php -S 不讀這個檔，改由 router.php 處理。
 RewriteEngine On
 RewriteRule ^admin/?$ admin.html [L]
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    Header always set X-Frame-Options "DENY"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "no-referrer"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  </FilesMatch>
+  # 只有走 HTTPS 時才送 HSTS
+  Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+</IfModule>

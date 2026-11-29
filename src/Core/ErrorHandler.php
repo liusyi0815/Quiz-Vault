@@ -28,12 +28,13 @@ final class ErrorHandler
         header('X-Request-Id: ' . $requestId);
 
         if ($e instanceof AppException) {
-            Response::error($e->status, $e->errorCode, $e->getMessage(), $e->details)->send();
+            Response::error($e->status, $e->errorCode, $e->getMessage(), $e->details, [], $e->headers)->send();
             return;
         }
 
         self::log($requestId, $e);
-        $debug = Config::bool('APP_DEBUG') ? ['debug' => get_class($e) . ': ' . $e->getMessage()] : [];
+        // 正式環境（APP_ENV=production）即使不小心留著 APP_DEBUG=true 也不外洩例外內容
+        $debug = Config::bool('APP_DEBUG') && Config::get('APP_ENV', 'development') !== 'production' ? ['debug' => get_class($e) . ': ' . $e->getMessage()] : [];
 
         if ($e instanceof \PDOException && in_array((int) $e->getCode(), self::DB_UNAVAILABLE, true)) {
             Response::error(503, 'DB_UNAVAILABLE', '資料庫暫時無法連線', [], ['request_id' => $requestId] + $debug)->send();

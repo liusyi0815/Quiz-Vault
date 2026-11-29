@@ -5,6 +5,13 @@ declare(strict_types=1);
 
 final class Client
 {
+    /**
+     * 速率限制測試以外的測試會反覆註冊、登入（很多還是故意輸錯密碼），全部來自 127.0.0.1，
+     * 會被自己的限流擋住。所以預設在每次登入／註冊請求前把 rate_limits 清空；
+     * 專門測限流的 smoke_m8.php 把它設成 false。
+     */
+    public static bool $resetLimits = true;
+
     private string $jar;
 
     public function __construct(private string $base)
@@ -20,6 +27,7 @@ final class Client
     /** @return array{0:int,1:array,2:string} [HTTP 狀態碼, 解析後的 JSON, 原始標頭] */
     public function call(string $method, string $path, ?array $body = null, ?string $csrf = null): array
     {
+        self::maybeResetLimits($path);
         $headers = ['Accept: application/json'];
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
@@ -51,9 +59,17 @@ final class Client
         return [$status, json_decode(substr($raw, $size), true) ?? [], substr($raw, 0, $size)];
     }
 
+    private static function maybeResetLimits(string $path): void
+    {
+        if (self::$resetLimits && str_starts_with($path, '/auth/') && class_exists(\App\Core\Database::class)) {
+            \App\Core\Database::connection()->exec('DELETE FROM rate_limits');
+        }
+    }
+
     /** 送出「原始字串」當 body（用來測試不合法的 JSON） */
     public function callRaw(string $method, string $path, string $rawBody, ?string $csrf = null): array
     {
+        self::maybeResetLimits($path);
         $headers = ['Accept: application/json', 'Content-Type: application/json'];
         if ($csrf !== null) {
             $headers[] = 'X-CSRF-Token: ' . $csrf;
@@ -188,6 +204,7 @@ function smokeCleanup(PDO $pdo): void
     $pdo->exec("DELETE FROM audit_logs WHERE detail LIKE '%smoke+%@example.test%' OR detail LIKE '%[smoke]%'");
     $pdo->exec("DELETE FROM users WHERE email LIKE 'smoke+%@example.test'");   // teacher_reviews 隨使用者連帶刪除
     $pdo->exec("DELETE FROM tags WHERE name LIKE '[smoke]%'");
+    $pdo->exec('DELETE FROM rate_limits');   // 測試機上的限流計數一併歸零（不然連續跑幾次測試會被自己擋住）
     $pdo->commit();
 }
 

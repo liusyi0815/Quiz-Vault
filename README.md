@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | 00 | [系統概觀](docs/00-overview.md) | 系統是什麼、系統邊界、名詞定義、使用者類型 | 所有人，先讀這份 |
 | 01 | [功能描述與優先級](docs/01-features.md) | 功能清單 F-01 ~ F-26、規則摘要、P0 ~ P3 | 全員 |
-| 02 | [資料庫設計](docs/02-database.md) | 16 張資料表、ER 圖、約束、索引、查詢範例 | 後端、資料庫 |
+| 02 | [資料庫設計](docs/02-database.md) | 17 張資料表、ER 圖、約束、索引、查詢範例 | 後端、資料庫 |
 | 03 | [端點規劃](docs/03-api.md) | REST API 全表、request / response、錯誤碼 | 後端、前端 |
 | 04 | [行為邏輯](docs/04-behavior.md) | 流程、狀態機、權限矩陣、業務規則 | 後端 |
 | 05 | [技術架構](docs/05-architecture.md) | 專案結構、分層、設定、部署、測試策略 | 後端 |
@@ -120,6 +120,12 @@ quiz-system/
    php tests\smoke_m7.php
    ```
 
+   M8（速率限制、帳號暫時鎖定、安全標頭）的測試**不需要任何帳號密碼**，但需要先套用 `database/migrations/003_rate_limits.sql`（或重新匯入 `schema.sql`）。其他 smoke 測試會在每次登入／註冊前自動清空 `rate_limits`，所以不會被限流擋住；`smoke_m8` 會關掉這個行為來測真正的限流。
+
+   ```bat
+   php tests\smoke_m8.php
+   ```
+
    另有**不需要伺服器與資料庫**的單元測試，驗證題型規則、開放時段（邊界到秒）、發佈檢查與日期解析：
 
    ```bat
@@ -176,6 +182,18 @@ quiz-system/
 | GET | `/admin/stats/overview`、`/admin/stats/daily-attempts` | 全站數據、每日作答量（F-25） |
 
 > `public/router.php` 只供 `php -S` 開發用；Apache / XAMPP 環境走 `public/api/.htaccess`。
+
+### 上線前檢查表
+
+| 項目 | 怎麼做 |
+| --- | --- |
+| 關閉除錯 | `.env`：`APP_ENV=production`、`APP_DEBUG=false`；PHP `display_errors=Off` |
+| 走 HTTPS | 網站必須是 HTTPS；`SESSION_SECURE=true`（HTTPS 下 Cookie 也會自動加 `Secure`） |
+| 安全標頭 | Apache 啟用 `mod_headers`，`public/.htaccess` 會替 `.html` 加 CSP、`X-Frame-Options`、`Referrer-Policy` 等；HTTPS 才送 HSTS。API 的標頭由程式送出 |
+| 速率限制 | 套用 `migrations/003_rate_limits.sql`；`RATE_LIMIT_ENABLED=true`；學校共用 IP 的環境可調高 `RATE_LIMIT_*` |
+| 反向代理 | 在 Nginx／雲端負載平衡後面時設 `TRUST_FORWARDED_FOR=true`，並確認代理會**覆寫**（而非附加）`X-Forwarded-For`；否則所有人會被當成同一個 IP，或被偽造 IP 繞過限流 |
+| 管理員帳號 | 用 `seed_production.sql` 建立，登入後立刻改密碼；刪掉測試帳號 |
+| 備份 | 見 [05 §9.3](docs/05-architecture.md) |
 
 ### 常用任務（`Ctrl+Shift+P` → Tasks: Run Task）
 

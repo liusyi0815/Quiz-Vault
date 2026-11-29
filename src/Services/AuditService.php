@@ -16,6 +16,7 @@ final class AuditService
         'user.create', 'user.update', 'user.reset_password',
         'teacher.approve', 'teacher.reject',
         'tag.delete',
+        'auth.login_locked',
     ];
 
     public function __construct(private readonly AuditRepository $audit = new AuditRepository())

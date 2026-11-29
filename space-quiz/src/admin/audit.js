@@ -38,7 +38,7 @@ export async function mount(container) {
         load();
     };
 
-    const KIND = { "teacher.approve": "ok", "teacher.reject": "bad", "user.reset_password": "warn", "tag.delete": "bad" };
+    const KIND = { "teacher.approve": "ok", "teacher.reject": "bad", "user.reset_password": "warn", "tag.delete": "bad", "auth.login_locked": "warn" };
 
     let seq = 0;
     async function load() {

@@ -20,8 +20,8 @@ final class AuditRepository
             'ttype'  => $targetType,
             'tid'    => $targetId,
             'detail' => $detail === null || $detail === [] ? null : json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            // 只信任連線本身的位址；X-Forwarded-For 可以被偽造，不採用
-            'ip'     => isset($_SERVER['REMOTE_ADDR']) ? substr((string) $_SERVER['REMOTE_ADDR'], 0, 45) : null,
+            // 預設只信任連線本身的位址；X-Forwarded-For 要明確設定 TRUST_FORWARDED_FOR 才採用
+            'ip'     => isset($_SERVER['REMOTE_ADDR']) ? \App\Support\ClientIp::get() : null,
         ]);
     }
 
