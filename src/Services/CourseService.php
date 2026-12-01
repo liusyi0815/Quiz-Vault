@@ -79,12 +79,21 @@ final class CourseService
     }
 
     /** 只有完全空白（沒有章節、沒有考卷）的課程可以刪除 */
-    public function delete(array $user, int $id): void
+    /**
+     * @param bool $cascade true：連同章節、題目、考卷、學生作答與修課一併刪除（F-29）；
+     *                      false（預設）：課程必須是空的才能刪
+     * @return array|null cascade 時回傳刪掉了什麼
+     */
+    public function delete(array $user, int $id, bool $cascade = false): ?array
     {
-        Database::transaction(function () use ($user, $id): void {
+        return Database::transaction(function () use ($user, $id, $cascade): ?array {
             // 鎖住課程：刪除檢查與刪除之間，不會有人同時新增章節
             $locked = $this->courses->lockById($id) ?? throw AppException::notFound('找不到這門課程');
             AccessPolicy::assertManageCourse($user, $locked);
+
+            if ($cascade) {
+                return $this->courses->deleteCascade($id);
+            }
 
             $counts = $this->courses->counts($id);
             if ($counts['chapters'] > 0 || $counts['exams'] > 0) {
@@ -93,6 +102,7 @@ final class CourseService
                 ]);
             }
             $this->courses->delete($id);    // 修課紀錄由外鍵 ON DELETE CASCADE 一併刪除
+            return null;
         });
     }
 }

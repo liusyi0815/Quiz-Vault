@@ -50,4 +50,10 @@ final class AuthController
     {
         return Response::ok($this->auth->changePassword(Auth::id(), $request->body()));
     }
+
+    public function deleteMe(Request $request): Response
+    {
+        $this->auth->deleteAccount(Auth::id(), $request->body());
+        return Response::ok(['deleted' => true]);
+    }
 }

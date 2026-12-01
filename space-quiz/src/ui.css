@@ -146,3 +146,7 @@
 /* 系統提醒（取代瀏覽器內建 confirm） */
 .sys-confirm { z-index: 1200; }
 .sys-confirm-msg { margin: 8px 0 18px; line-height: 1.6; }
+.sys-confirm-img { display: block; width: 110px; height: auto; margin: -6px auto 16px; image-rendering: auto; }
+.btn-confirm.btn-danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn-confirm.btn-danger:hover { background: #a93226; }
+.auth-link.danger-link { color: #b3261e; margin-top: 4px; }

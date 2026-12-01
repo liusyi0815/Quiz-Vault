@@ -58,6 +58,12 @@
       "problemMatcher": []
     },
     {
+      "label": "冒煙測試（M9 註銷帳號）",
+      "type": "shell",
+      "command": "php tests/smoke_m9.php",
+      "problemMatcher": []
+    },
+    {
       "label": "結算逾時作答",
       "type": "shell",
       "command": "php bin/finalize_overdue.php",

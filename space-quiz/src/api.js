@@ -144,6 +144,11 @@ export const api = {
     async updateMe(fields) {
         return (await request("PATCH", "/me", { body: fields })).data.user;
     },
+    /** 註銷帳號：資料庫裡的帳號與自己的作答、修課、收藏一併移除。成功後 session 已被後端銷毀 */
+    async deleteMe() {
+        await request("DELETE", "/me", { body: { confirm: true } });
+        csrfToken = null;
+    },
     async changePassword(oldPassword, newPassword) {
         await request("PUT", "/me/password", { body: { old_password: oldPassword, new_password: newPassword } });
         await api.me(); // 改密碼後 session 會重建，重新取得 CSRF token
@@ -152,6 +157,10 @@ export const api = {
     // ---- 課程
     courses: (query) => request("GET", "/courses", { query }),
     enroll: (courseId) => request("POST", `/courses/${courseId}/enrollment`),
+    /** 刪除課程；cascade=true 時連同章節、題目、考卷、學生作答與修課一併刪除，回傳刪掉的數量 */
+    async deleteCourse(courseId, cascade = false) {
+        return (await request("DELETE", `/courses/${courseId}`, { query: cascade ? { cascade: 1 } : undefined })).data?.deleted ?? null;
+    },
     unenroll: (courseId) => request("DELETE", `/courses/${courseId}/enrollment`),
 
     createCourse: (body) => request("POST", "/courses", { body }),

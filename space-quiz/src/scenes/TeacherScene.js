@@ -6,7 +6,7 @@ import { slidePlanets } from "../animations/PlanetSlide";
 import { flyToPlanet } from "../animations/CameraFly";
 import { createFlag, createAttendanceBook, createRedPencil } from "../objects/ExamObjects";
 import { api, describeError } from "../api.js";
-import { esc, toast } from "../ui/dom.js";
+import { confirmBox, esc, toast, withBusy } from "../ui/dom.js";
 import { ProfileModal } from "../ui/ProfileModal";
 import { ExamQuestionEditor } from "../ui/ExamQuestionEditor";
 
@@ -413,10 +413,12 @@ export class TeacherScene {
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="btn-cancel" id="closeExamEditorBtn" style="width: 100%;">關閉視窗</button>
                     </div>
+                    <button type="button" class="auth-link danger-link" id="deleteCourseBtn">刪除這門課程</button>
                 </div>
             </div>
         `;
         document.body.insertAdjacentHTML("beforeend", modalHTML);
+        document.getElementById("deleteCourseBtn").addEventListener("click", () => this.deleteCurrentCourse());
 
         document.getElementById("closeExamEditorBtn").addEventListener("click", () => {
             document.getElementById("teacherExamEditorModal").classList.remove("active");
@@ -448,7 +450,29 @@ export class TeacherScene {
         });
     }
 
+    /** 刪除目前這門課：連同章節、題目、考卷、學生作答一起刪除，要先確認 */
+    async deleteCurrentCourse() {
+        const name = this.editingSubject;
+        const course = this.courseByName[name];
+        if (!course) return;
+        const exams = this.teacherExamsBySubject[name] || [];
+        const msg = `確定要刪除課程「${name}」嗎？這門課底下的章節、題目、${exams.length} 份考卷，以及學生的修課與作答紀錄都會一併刪除，無法復原。`;
+        if (!(await confirmBox(msg, { title: "系統提醒", okText: "確認刪除", danger: true }))) return;
+        const btn = document.getElementById("deleteCourseBtn");
+        await withBusy(btn, async () => {
+            try {
+                await api.deleteCourse(course.course_id, true);
+                toast("課程已刪除", "success");
+                document.getElementById("teacherExamEditorModal").classList.remove("active");
+                setTimeout(() => location.reload(), 900);   // 重新載入，星球會依最新的課程重排
+            } catch (err) {
+                toast(describeError(err), "error", 5000);
+            }
+        });
+    }
+
     openExamEditor(subjectName) {
+        this.editingSubject = subjectName;
         document.getElementById("teacherExamEditorTitle").innerText = `【${subjectName}】編輯考試列表`;
         this.renderTeacherExamList(subjectName);
         document.getElementById("teacherExamEditorModal").classList.add("active");

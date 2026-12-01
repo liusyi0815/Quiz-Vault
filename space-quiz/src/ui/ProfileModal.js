@@ -1,5 +1,5 @@
 import { api, describeError } from "../api.js";
-import { esc, toast, withBusy } from "./dom.js";
+import { confirmBox, esc, toast, withBusy } from "./dom.js";
 
 /** 點小人開啟：看與修改姓名／Email、修改密碼、已修課程、登出 */
 export class ProfileModal {
@@ -33,6 +33,8 @@ export class ProfileModal {
                         </form>
                     </details>
                     <button type="button" class="auth-link" id="logoutBtn">登出</button>
+                    <button type="button" class="auth-link danger-link" id="deleteAccountBtn">註銷帳號</button>
+                    <p id="deleteError" class="auth-error" role="alert"></p>
                 </div>
             </div>`
         );
@@ -48,6 +50,7 @@ export class ProfileModal {
             e.preventDefault();
             this.changePassword();
         });
+        document.getElementById("deleteAccountBtn").addEventListener("click", () => this.deleteAccount());
         document.getElementById("logoutBtn").addEventListener("click", async () => {
             await api.logout().catch(() => {});
             location.reload();
@@ -61,6 +64,7 @@ export class ProfileModal {
         document.getElementById("profileCourses").textContent = this.hooks.getCourses().join("、") || (this.hooks.role === "teacher" ? "（還沒有開設任何課程）" : "（還沒有加入任何課程）");
         this.err.textContent = "";
         document.getElementById("pwError").textContent = "";
+        document.getElementById("deleteError").textContent = "";
         this.root.classList.add("active");
     }
     close() {
@@ -108,4 +112,26 @@ export class ProfileModal {
             }
         });
     }
+
+    /** 註銷帳號：兩次確認後才真正刪除（後端會把資料庫裡的帳號一併移除） */
+    async deleteAccount() {
+        const err = document.getElementById("deleteError");
+        err.textContent = "";
+        if (!(await confirmBox("此操作會註銷你的帳號，並同步在資料庫移除帳號", { okText: "繼續", danger: true }))) return;
+        if (!(await confirmBox("你確認要註銷帳號嗎? 此操作會註銷帳號。", { okText: "確認註銷", cancelText: "我再想想", image: "/milk-dragon.png", danger: true }))) return;
+        await withBusy(document.getElementById("deleteAccountBtn"), async () => {
+            try {
+                await api.deleteMe();
+                this.close();
+                alertDone();
+            } catch (e) {
+                err.textContent = e.code === "TEACHER_HAS_DATA" || e.code === "CANNOT_DELETE_ADMIN" ? e.message : describeError(e);
+            }
+        });
+    }
+}
+
+function alertDone() {
+    toast("帳號已註銷", "success");
+    setTimeout(() => location.reload(), 1200);
 }

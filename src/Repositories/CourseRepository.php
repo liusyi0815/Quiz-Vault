@@ -97,6 +97,27 @@ final class CourseRepository
         Database::connection()->prepare('DELETE FROM courses WHERE course_id = :id')->execute(['id' => $id]);
     }
 
+    /**
+     * 連同課程底下的一切一起刪除（呼叫前須在 transaction 內、已鎖住課程列）。
+     * 順序由外鍵決定：作答（明細連帶）→ 考卷（考卷題目連帶）→ 題目（選項、標籤、收藏連帶）→ 課程（章節、修課連帶）。
+     * @return array{attempts:int, exams:int, questions:int, chapters:int, students:int}
+     */
+    public function deleteCascade(int $id): array
+    {
+        $pdo = Database::connection();
+        $run = static function (string $sql) use ($pdo, $id): int {
+            $st = $pdo->prepare($sql);
+            $st->execute(['id' => $id]);
+            return $st->rowCount();
+        };
+        $counts = $this->counts($id);
+        $attempts = $run('DELETE FROM exam_attempts WHERE exam_id IN (SELECT exam_id FROM exams WHERE course_id = :id)');
+        $run('DELETE FROM exams WHERE course_id = :id');
+        $run('DELETE FROM questions WHERE chapter_id IN (SELECT chapter_id FROM chapters WHERE course_id = :id)');
+        $this->delete($id);
+        return ['attempts' => $attempts] + $counts;
+    }
+
     /** 課程底下的各種數量（刪除前檢查、詳情頁顯示用） */
     public function counts(int $id): array
     {

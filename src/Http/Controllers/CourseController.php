@@ -41,7 +41,8 @@ final class CourseController
 
     public function destroy(Request $request): Response
     {
-        $this->service->delete(Auth::user(), Validator::id($request->params['course_id'] ?? null));
-        return Response::noContent();
+        $cascade = in_array((string) ($request->query['cascade'] ?? ''), ['1', 'true'], true);
+        $deleted = $this->service->delete(Auth::user(), Validator::id($request->params['course_id'] ?? null), $cascade);
+        return $deleted === null ? Response::noContent() : Response::ok(['deleted' => $deleted]);
     }
 }

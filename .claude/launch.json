@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "space-quiz-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "space-quiz", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}

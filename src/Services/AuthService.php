@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Core\Database;
 use App\Core\Session;
 use App\Core\Validator;
 use App\Repositories\TeacherReviewRepository;
@@ -182,6 +183,33 @@ final class AuthService
         Session::regenerate();
 
         return ['must_change_password' => false];
+    }
+
+    /**
+     * 註銷自己的帳號（F-28）：資料庫裡的帳號與他自己的作答、修課、收藏一併移除，不可復原。
+     * 兩次確認在前端做；後端要求 body 明確帶 confirm=true，避免被誤觸或單純的 DELETE 請求刪掉。
+     */
+    public function deleteAccount(int $userId, array $input): void
+    {
+        if (($input['confirm'] ?? null) !== true) {
+            throw AppException::validation([['field' => 'confirm', 'reason' => '必須明確確認要註銷帳號']]);
+        }
+
+        Database::transaction(function () use ($userId): void {
+            $user = $this->users->lockById($userId) ?? throw AppException::unauthenticated();
+            if ($user['role'] === 'admin') {
+                throw new AppException(409, 'CANNOT_DELETE_ADMIN', '管理員帳號不能自行註銷，請由其他管理員處理');
+            }
+            if ($user['role'] === 'teacher') {
+                $h = $this->users->historyCounts($userId);
+                if ($h['courses'] > 0 || $h['questions'] > 0 || $h['exams'] > 0) {
+                    throw new AppException(409, 'TEACHER_HAS_DATA', "你還有 {$h['courses']} 門課程、{$h['questions']} 道題目、{$h['exams']} 份考卷，請先到每門課的「編輯考試列表」視窗按「刪除這門課程」，全部清掉後再註銷");
+                }
+            }
+            $this->users->deleteWithOwnData($userId);
+        });
+
+        Session::destroy();
     }
 
     private static function duplicateEmailOrRethrow(\PDOException $e): \Throwable

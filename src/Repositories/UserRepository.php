@@ -150,6 +150,24 @@ final class UserRepository
         ];
     }
 
+    /**
+     * 刪除自己的帳號（F-28）。呼叫前必須已在 transaction 內、且檢查過可以刪。
+     * 作答紀錄的外鍵是 RESTRICT，所以先刪作答（作答明細、勾選會連帶刪除）；
+     * 修課、收藏、審核紀錄是 CASCADE。audit_logs.actor_id 也是 RESTRICT，
+     * 只有系統替「被鎖定的使用者本人」寫的 auth.login_locked 會以他為 actor，先刪掉。
+     */
+    public function deleteWithOwnData(int $id): void
+    {
+        $pdo = Database::connection();
+        foreach ([
+            'DELETE FROM exam_attempts WHERE user_id = :id',
+            'DELETE FROM audit_logs WHERE actor_id = :id',
+            'DELETE FROM users WHERE user_id = :id',
+        ] as $sql) {
+            $pdo->prepare($sql)->execute(['id' => $id]);
+        }
+    }
+
     // ---------------------------------------------------------------- F-23 老師申請與審核
 
     /** 老師自行申請：建立 role=teacher、approval_status=pending 的帳號 */

@@ -31,9 +31,10 @@ export function toast(message, type = "info", ms = 3500) {
 /**
  * 取代瀏覽器內建的 confirm()：內建的標題固定是「localhost:5173 說」，改不了。
  * 用法：if (!(await confirmBox("確定要交卷嗎？"))) return;
+ * 選項：image（訊息下方放一張圖，給網址）、danger（確定鈕用紅色）。
  * @returns {Promise<boolean>} 按「確定」為 true；按「取消」、Esc、點外面為 false
  */
-export function confirmBox(message, { title = "系統提醒", okText = "確定", cancelText = "取消" } = {}) {
+export function confirmBox(message, { title = "系統提醒", okText = "確定", cancelText = "取消", image = null, danger = false } = {}) {
     return new Promise((resolve) => {
         const root = document.createElement("div");
         root.className = "modal-overlay active sys-confirm";
@@ -43,9 +44,10 @@ export function confirmBox(message, { title = "系統提醒", okText = "確定",
             <div class="modal-box">
                 <h3>${esc(title)}</h3>
                 <p class="sys-confirm-msg">${esc(message)}</p>
+                ${image ? `<img class="sys-confirm-img" src="${esc(image)}" alt="" />` : ""}
                 <div class="modal-actions">
                     <button type="button" class="btn-cancel">${esc(cancelText)}</button>
-                    <button type="button" class="btn-confirm">${esc(okText)}</button>
+                    <button type="button" class="btn-confirm${danger ? " btn-danger" : ""}">${esc(okText)}</button>
                 </div>
             </div>`;
         const done = (value) => {

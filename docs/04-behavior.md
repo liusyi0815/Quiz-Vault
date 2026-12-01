@@ -608,3 +608,14 @@ LIMIT 100;
 - IP 取自 `REMOTE_ADDR`；只有 `.env` 設 `TRUST_FORWARDED_FOR=true`（確定前面有會覆寫 `X-Forwarded-For` 的反向代理）才取該標頭**最後一段**，否則攻擊者可以偽造標頭繞過限制。
 - `RATE_LIMIT_ENABLED=false` 時所有檢查直接略過（測試用）。
 
+## 17. 註銷帳號
+
+實作：`AuthService::deleteAccount`，單一 transaction。
+
+1. 要求 body 帶 `confirm: true`。
+2. `SELECT … FOR UPDATE` 鎖住自己的使用者列。
+3. 管理員 → `409 CANNOT_DELETE_ADMIN`。老師若名下有課程、題目或考卷 → `409 TEACHER_HAS_DATA`（這些資料的外鍵是 `RESTRICT`，硬刪會破壞別人的資料）。
+4. 依序刪除：`exam_attempts`（作答明細、勾選選項連帶刪除，因為作答的外鍵是 `RESTRICT`）→ `audit_logs` 中以他為 actor 的列（只有系統替「被鎖定的使用者本人」寫的 `auth.login_locked`）→ `users`（修課、收藏、老師審核紀錄為 `CASCADE`）。
+5. commit 後銷毀 session。任何一步失敗就整個 rollback，不會留下半個帳號。
+
+**前端流程**（個人資料視窗的「註銷帳號」）：第一次提醒「此操作會註銷你的帳號，並同步在資料庫移除帳號」→ 第二次提醒「你確認要註銷帳號嗎? 此操作會註銷帳號。」並附圖 → 呼叫 `DELETE /me` → 回到選身分畫面。任何一次按取消都不會刪除。

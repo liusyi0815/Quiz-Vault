@@ -43,6 +43,7 @@ return static function (Router $r): void {
     $r->add('GET',   '/me',          [AuthController::class, 'me'],             $allow);
     $r->add('PUT',   '/me/password', [AuthController::class, 'changePassword'], $allow);
     $r->add('PATCH', '/me',          [AuthController::class, 'updateMe'],       $user);
+    $r->add('DELETE','/me',          [AuthController::class, 'deleteMe'],       $user);
 
     // ---------- 使用者管理（F-17）與重設密碼（F-22）----------
     $r->add('GET',   '/admin/users',           [AdminUserController::class, 'index'],  $admin);

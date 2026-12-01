@@ -51,6 +51,7 @@
 | GET | `/me` | 目前使用者與 `csrf_token` | 登入 | F-02 |
 | PATCH | `/me` | 修改姓名、email | 登入 | F-02 |
 | PUT | `/me/password` | 修改密碼（也用於「須先改密碼」時） | 登入 | F-02、F-22 |
+| DELETE | `/me` | 註銷自己的帳號（不可復原） | 學生、老師 | F-28 |
 
 ### 2.2 課程、修課、章節
 
@@ -60,7 +61,7 @@
 | POST | `/courses` | 開課 | T、A | F-03 |
 | GET | `/courses/{course_id}` | 課程詳情 | 登入 | F-03 |
 | PATCH | `/courses/{course_id}` | 修改課程 | T*、A | F-03 |
-| DELETE | `/courses/{course_id}` | 刪除空課程 | T*、A | F-03 |
+| DELETE | `/courses/{course_id}` | 刪除課程（空課程；加 `?cascade=1` 連同底下的資料一起刪） | T*、A | F-03、F-29 |
 | POST | `/courses/{course_id}/enrollment` | 加入課程 | S | F-04 |
 | DELETE | `/courses/{course_id}/enrollment` | 退選 | S | F-04 |
 | GET | `/courses/{course_id}/students` | 修課名單 | T*、A | F-04 |
@@ -509,6 +510,8 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 
 `DELETE /courses/{course_id}` 回 `204`；底下還有章節或考卷回 `409 COURSE_NOT_EMPTY`，`details` 會列出各有幾個。
 
+**連同刪除（F-29）**：`DELETE /courses/{course_id}?cascade=1`，在同一個 transaction 內依序刪除學生作答（含作答明細）→ 考卷（含考卷題目）→ 題目（含選項、標籤、收藏）→ 課程（含章節、修課紀錄），成功回 `200 { "data": { "deleted": { "attempts", "exams", "questions", "chapters", "students" } } }`（各為刪掉的數量）。只有這門課的老師或管理員可用（其他人 `403`／`404`），不可復原。
+
 ### 3.15 修課與退選
 
 `POST /courses/1/enrollment`（學生，無 body）→ `201`
@@ -868,3 +871,16 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 - 正式匯入成功 `201`：`{ "dry_run": false, "imported", "new_chapters" }`。
 - 正式匯入有任何錯誤 `400 VALIDATION_FAILED`（`details` 的 `field` 形如 `第 3 列 content`，最多 50 筆），整批都不寫入。
 - 課程不存在或不是自己的課程 `404`；學生 `403`。
+
+### 3.24 註銷帳號（F-28）
+
+`DELETE /me`，body 必須是 `{ "confirm": true }`（缺少或不是布林 `true` → `400 VALIDATION_FAILED`）。需要登入與 CSRF token。「兩次確認」是前端的畫面流程，後端只認這個明確的旗標。
+
+| 狀況 | 回應 |
+| --- | --- |
+| 成功 | `200 { "data": { "deleted": true } }`，session 同時被銷毀；資料庫中的帳號與他自己的作答、修課、收藏、審核紀錄一併移除 |
+| 管理員 | `409 CANNOT_DELETE_ADMIN`（避免系統沒有管理員；請由其他管理員處理） |
+| 老師名下還有課程、題目或考卷 | `409 TEACHER_HAS_DATA`，`message` 會寫各有多少；請先刪除或交由管理員處理 |
+| 未登入 | `401` |
+
+註銷後同一個 Email 可以重新註冊。操作紀錄裡以該使用者為對象的歷史紀錄（沒有外鍵）會保留，但註銷本身不寫紀錄（因為操作者已不存在）。
