@@ -113,6 +113,7 @@ export class TeacherScene {
         this.createTeacherInfoModalDOM();
         this.createSubjectHUDDOM();
         this.createBackBtnDOM();
+        this.createExamDetailModalDOM();
         this.createExamEditorModalDOM();
         this.createExamResultsModalDOM();
 
@@ -482,19 +483,11 @@ export class TeacherScene {
         const modalHTML = `
             <div id="teacherExamEditorModal" class="quiz-modal-overlay">
                 <div class="result-box" style="width: 560px;">
-                    <h3 id="teacherExamEditorTitle">編輯考試列表</h3>
-
-                    <div style="background: rgba(255,255,255,0.65); padding: 14px; border-radius: 10px; margin-bottom: 16px; color: #1a1a1a;">
-                        <div style="font-weight: bold; margin-bottom: 8px;">新增考試場次</div>
-                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <input type="text" id="newExamTitleInput" placeholder="考卷名稱，例如：第二次小考" style="flex: 2; min-width: 180px; padding: 8px; border-radius: 6px; border: 1px solid #888;" />
-                            <input type="text" id="newExamTimeInput" placeholder="限時（例如：20 分鐘）" style="flex: 1; min-width: 120px; padding: 8px; border-radius: 6px; border: 1px solid #888;" />
-                            <button type="button" id="addExamItemBtn" class="btn-confirm" style="padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">＋ 新增考卷</button>
-                        </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px;">
+                        <h3 id="teacherExamEditorTitle" style="margin: 0;">編輯考試列表</h3>
+                        <button type="button" id="openCreateExamModalBtn" class="btn-confirm" style="padding: 8px 14px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold;">＋ 新增考卷</button>
                     </div>
-
-                    <div id="teacherExamListContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow-y: auto;"></div>
-
+                    <div id="teacherExamListContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto;"></div>
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="btn-cancel" id="closeExamEditorBtn" style="width: 100%;">關閉視窗</button>
                     </div>
@@ -508,36 +501,10 @@ export class TeacherScene {
             this.updateHUD();
         });
 
-        document.getElementById("addExamItemBtn").addEventListener("click", () => {
+        // 新增考卷 -> 開啟同一個詳細編輯彈跳視窗（examId = null 代表新增）
+        document.getElementById("openCreateExamModalBtn").addEventListener("click", () => {
             if (!this.currentExamPlanet) return;
-            const subjectName = this.currentExamPlanet.name;
-            const titleEl = document.getElementById("newExamTitleInput");
-            const timeEl = document.getElementById("newExamTimeInput");
-            const title = titleEl.value.trim();
-            const time = timeEl.value.trim() || "20 分鐘";
-
-            if (!title) {
-                alert("請輸入考卷名稱！");
-                return;
-            }
-
-            if (!this.teacherExamsBySubject[subjectName]) {
-                this.teacherExamsBySubject[subjectName] = [];
-            }
-
-            this.teacherExamsBySubject[subjectName].push({
-                id: Date.now(),
-                title: title.includes(subjectName) ? title : `${subjectName} - ${title}`,
-                time,
-                questions: [
-                    { title: "範例題目：1 + 1 = ?", options: ["1", "2", "3", "4"], answer: 1 }
-                ]
-            });
-
-            titleEl.value = "";
-            timeEl.value = "";
-            this.renderTeacherExamList(subjectName);
-            this.updateHUD();
+            this.openExamDetailModal(this.currentExamPlanet.name, null);
         });
     }
 
@@ -550,12 +517,10 @@ export class TeacherScene {
     renderTeacherExamList(subjectName) {
         const container = document.getElementById("teacherExamListContainer");
         const exams = this.teacherExamsBySubject[subjectName] || [];
-
         if (exams.length === 0) {
-            container.innerHTML = `<p style="color: #333; text-align: center; padding: 16px;">目前尚無考卷，請在上方新增第一份測驗。</p>`;
+            container.innerHTML = `<p style="color: #333; text-align: center; padding: 16px;">目前尚無考卷，請點擊右上角「＋ 新增考卷」建立第一份測驗。</p>`;
             return;
         }
-
         container.innerHTML = "";
         exams.forEach((exam) => {
             const card = document.createElement("div");
@@ -570,28 +535,297 @@ export class TeacherScene {
                     <button type="button" class="btn-cancel delete-exam-btn" data-id="${exam.id}" style="padding: 6px 10px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px;">刪除</button>
                 </div>
             `;
-
-            card.querySelector(".edit-exam-btn").addEventListener("click", () => {
-                const firstQ = exam.questions[0];
-                const updatedTitle = prompt("修改第一題題目內容：", firstQ ? firstQ.title : "1 + 1 = ?");
-                if (updatedTitle && updatedTitle.trim()) {
-                    if (firstQ) {
-                        firstQ.title = updatedTitle.trim();
-                    } else {
-                        exam.questions.push({ title: updatedTitle.trim(), options: ["A", "B", "C", "D"], answer: 0 });
-                    }
-                    this.renderTeacherExamList(subjectName);
-                }
+            card.querySelector(".edit-exam-btn").addEventListener("click", (e) => {
+                e.stopPropagation();
+                this.openExamDetailModal(subjectName, exam.id);
             });
-
-            card.querySelector(".delete-exam-btn").addEventListener("click", () => {
-                this.teacherExamsBySubject[subjectName] = exams.filter(e => e.id !== exam.id);
+            card.querySelector(".delete-exam-btn").addEventListener("click", (e) => {
+                e.stopPropagation();
+                this.teacherExamsBySubject[subjectName] = exams.filter(item => item.id !== exam.id);
                 this.renderTeacherExamList(subjectName);
                 this.updateHUD();
             });
-
             container.appendChild(card);
         });
+    }
+
+    // 新增考卷 / 編輯考卷與題目的共用彈跳視窗
+    createExamDetailModalDOM() {
+        if (document.getElementById("teacherExamDetailModal")) return;
+        const modalHTML = `
+            <div id="teacherExamDetailModal" class="quiz-modal-overlay" style="z-index: 320;">
+                <div class="result-box" style="width: 600px; max-width: 92vw; background: #1e293b; border-color: #ffd700; color: #f8fafc;">
+                    <h3 id="examDetailModalTitle" style="color: #ffd700; margin-bottom: 16px;">編輯考卷與題目</h3>
+
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-bottom: 16px;">
+                        <div>
+                            <label for="detailExamTitleInput" style="display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px;">試卷名稱</label>
+                            <input type="text" id="detailExamTitleInput" placeholder="例如：數學 - 第二次隨堂小考" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;" />
+                        </div>
+                        <div>
+                            <label for="detailExamTimeInput" style="display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px;">考試限時</label>
+                            <input type="text" id="detailExamTimeInput" placeholder="例如：20 分鐘" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;" />
+                        </div>
+                    </div>
+
+                    <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid #334155; border-radius: 10px; padding: 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <label for="detailQuestionSelect" style="font-size: 14px; font-weight: bold; color: #ffd700;">第幾題：</label>
+                                <select id="detailQuestionSelect" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #64748b; background: #1e293b; color: #fff;"></select>
+                                <span id="detailQuestionCountText" style="font-size: 13px; color: #94a3b8;"></span>
+                            </div>
+                            <div style="display: flex; gap: 8px;">
+                                <button type="button" id="addDetailQuestionBtn" style="padding: 6px 12px; border-radius: 6px; border: none; background: #38bdf8; color: #0f172a; font-weight: bold; cursor: pointer; font-size: 13px;">＋ 新增一題</button>
+                                <button type="button" id="removeDetailQuestionBtn" style="padding: 6px 12px; border-radius: 6px; border: none; background: #ef4444; color: #fff; font-weight: bold; cursor: pointer; font-size: 13px;">刪除此題</button>
+                            </div>
+                        </div>
+
+                        <div style="margin-bottom: 12px;">
+                            <label for="detailQuestionTitleInput" style="display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px;">題目內容</label>
+                            <textarea id="detailQuestionTitleInput" rows="2" placeholder="請輸入題目敘述..." style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; resize: vertical; box-sizing: border-box;"></textarea>
+                        </div>
+
+                        <div style="margin-bottom: 12px;">
+                            <div style="font-size: 13px; color: #cbd5e1; margin-bottom: 8px;">選項內容</div>
+                            <div id="detailOptionsContainer" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"></div>
+                        </div>
+
+                        <div>
+                            <label for="detailCorrectAnswerSelect" style="display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px;">正確答案</label>
+                            <select id="detailCorrectAnswerSelect" style="width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #63ff7f; font-weight: bold; box-sizing: border-box;"></select>
+                        </div>
+                    </div>
+
+                    <p id="detailModalErrorMsg" style="min-height: 18px; margin: 10px 0 0; font-size: 13px; color: #ff6b81;"></p>
+
+                    <div class="modal-actions" style="margin-top: 16px; display: flex; gap: 10px;">
+                        <button type="button" class="btn-cancel" id="cancelExamDetailBtn" style="flex: 1;">取消</button>
+                        <button type="button" class="btn-confirm" id="saveExamDetailBtn" style="flex: 1;">儲存考卷</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.insertAdjacentHTML("beforeend", modalHTML);
+        this.bindExamDetailModalEvents();
+    }
+
+    bindExamDetailModalEvents() {
+        const questionSelect = document.getElementById("detailQuestionSelect");
+        const titleInput = document.getElementById("detailQuestionTitleInput");
+        const answerSelect = document.getElementById("detailCorrectAnswerSelect");
+
+        // 切換「第幾題」前，先暫存目前畫面上這題的編輯內容
+        questionSelect.addEventListener("change", () => {
+            this.saveCurrentDraftQuestionFromUI();
+            this.draftQuestionIndex = parseInt(questionSelect.value, 10) || 0;
+            this.renderDraftQuestionUI();
+        });
+
+        titleInput.addEventListener("input", () => {
+            if (!this.draftExam?.questions?.[this.draftQuestionIndex]) return;
+            this.draftExam.questions[this.draftQuestionIndex].title = titleInput.value;
+        });
+
+        answerSelect.addEventListener("change", () => {
+            if (!this.draftExam?.questions?.[this.draftQuestionIndex]) return;
+            this.draftExam.questions[this.draftQuestionIndex].answer = parseInt(answerSelect.value, 10) || 0;
+        });
+
+        // 新增一題
+        document.getElementById("addDetailQuestionBtn").addEventListener("click", () => {
+            this.saveCurrentDraftQuestionFromUI();
+            this.draftExam.questions.push({
+                title: "",
+                options: ["", "", "", ""],
+                answer: 0
+            });
+            this.draftQuestionIndex = this.draftExam.questions.length - 1;
+            this.refreshQuestionSelector();
+            this.renderDraftQuestionUI();
+        });
+
+        // 刪除此題（至少保留 1 題）
+        document.getElementById("removeDetailQuestionBtn").addEventListener("click", () => {
+            if (this.draftExam.questions.length <= 1) {
+                document.getElementById("detailModalErrorMsg").innerText = "每份考卷至少需要保留 1 道題目。";
+                return;
+            }
+            document.getElementById("detailModalErrorMsg").innerText = "";
+            this.draftExam.questions.splice(this.draftQuestionIndex, 1);
+            if (this.draftQuestionIndex >= this.draftExam.questions.length) {
+                this.draftQuestionIndex = this.draftExam.questions.length - 1;
+            }
+            this.refreshQuestionSelector();
+            this.renderDraftQuestionUI();
+        });
+
+        // 取消
+        document.getElementById("cancelExamDetailBtn").addEventListener("click", () => {
+            document.getElementById("teacherExamDetailModal").classList.remove("active");
+        });
+
+        // 儲存考卷（新增或更新回 teacherExamsBySubject）
+        document.getElementById("saveExamDetailBtn").addEventListener("click", () => {
+            this.saveCurrentDraftQuestionFromUI();
+            const subjectName = this.draftSubjectName;
+            const rawTitle = document.getElementById("detailExamTitleInput").value.trim();
+            const rawTime = document.getElementById("detailExamTimeInput").value.trim() || "20 分鐘";
+            const errorEl = document.getElementById("detailModalErrorMsg");
+
+            if (!rawTitle) {
+                errorEl.innerText = "請輸入試卷名稱。";
+                return;
+            }
+
+            const cleanedQuestions = this.draftExam.questions.map((q, idx) => {
+                const qTitle = (q.title || "").trim();
+                const opts = (q.options || []).map(opt => (opt || "").trim());
+                return {
+                    title: qTitle || `第 ${idx + 1} 題`,
+                    options: opts.map((opt, oIdx) => opt || `選項 ${String.fromCharCode(65 + oIdx)}`),
+                    answer: Number.isInteger(q.answer) && q.answer >= 0 && q.answer < opts.length ? q.answer : 0
+                };
+            });
+
+            if (!this.teacherExamsBySubject[subjectName]) {
+                this.teacherExamsBySubject[subjectName] = [];
+            }
+
+            const finalTitle = rawTitle.includes(subjectName) ? rawTitle : `${subjectName} - ${rawTitle}`;
+            const targetList = this.teacherExamsBySubject[subjectName];
+            const existingIdx = targetList.findIndex(item => item.id === this.draftExam.id);
+
+            const savedExam = {
+                id: this.draftExam.id,
+                title: finalTitle,
+                time: rawTime,
+                questions: cleanedQuestions
+            };
+
+            if (existingIdx !== -1) {
+                targetList[existingIdx] = savedExam;
+            } else {
+                targetList.push(savedExam);
+            }
+
+            errorEl.innerText = "";
+            document.getElementById("teacherExamDetailModal").classList.remove("active");
+            this.renderTeacherExamList(subjectName);
+            this.updateHUD();
+        });
+    }
+
+    openExamDetailModal(subjectName, examId = null) {
+        this.draftSubjectName = subjectName;
+        const exams = this.teacherExamsBySubject[subjectName] || [];
+        const existingExam = examId !== null ? exams.find(item => item.id === examId) : null;
+
+        if (existingExam) {
+            document.getElementById("examDetailModalTitle").innerText = `【${subjectName}】編輯考卷與題目`;
+            this.draftExam = {
+                id: existingExam.id,
+                title: existingExam.title,
+                time: existingExam.time || "20 分鐘",
+                questions: existingExam.questions.map(q => ({
+                    title: q.title || "",
+                    options: Array.isArray(q.options) && q.options.length > 0 ? [...q.options] : ["", "", "", ""],
+                    answer: typeof q.answer === "number" ? q.answer : 0
+                }))
+            };
+        } else {
+            document.getElementById("examDetailModalTitle").innerText = `【${subjectName}】新增考卷與題目`;
+            this.draftExam = {
+                id: Date.now(),
+                title: "",
+                time: "20 分鐘",
+                questions: [
+                    {
+                        title: "",
+                        options: ["", "", "", ""],
+                        answer: 0
+                    }
+                ]
+            };
+        }
+
+        this.draftQuestionIndex = 0;
+        document.getElementById("detailExamTitleInput").value = this.draftExam.title;
+        document.getElementById("detailExamTimeInput").value = this.draftExam.time;
+        document.getElementById("detailModalErrorMsg").innerText = "";
+
+        this.refreshQuestionSelector();
+        this.renderDraftQuestionUI();
+        document.getElementById("teacherExamDetailModal").classList.add("active");
+    }
+
+    refreshQuestionSelector() {
+        const selectEl = document.getElementById("detailQuestionSelect");
+        const countEl = document.getElementById("detailQuestionCountText");
+        const total = this.draftExam.questions.length;
+
+        selectEl.innerHTML = this.draftExam.questions
+            .map((_, idx) => `<option value="${idx}" ${idx === this.draftQuestionIndex ? "selected" : ""}>第 ${idx + 1} 題</option>`)
+            .join("");
+        countEl.innerText = `/ 共 ${total} 題`;
+    }
+
+    renderDraftQuestionUI() {
+        const q = this.draftExam.questions[this.draftQuestionIndex];
+        if (!q) return;
+
+        document.getElementById("detailQuestionTitleInput").value = q.title || "";
+
+        const optionsContainer = document.getElementById("detailOptionsContainer");
+        const answerSelect = document.getElementById("detailCorrectAnswerSelect");
+
+        optionsContainer.innerHTML = q.options
+            .map((optText, idx) => {
+                const labelChar = String.fromCharCode(65 + idx); // A, B, C, D
+                return `
+                    <div>
+                        <label for="draftOptionInput_${idx}" style="display: block; font-size: 12px; color: #94a3b8; margin-bottom: 4px;">選項 ${labelChar}</label>
+                        <input type="text" id="draftOptionInput_${idx}" data-opt-index="${idx}" value="${(optText || "").replace(/"/g, "&quot;")}" placeholder="輸入選項 ${labelChar}" style="width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;" />
+                    </div>
+                `;
+            })
+            .join("");
+
+        optionsContainer.querySelectorAll("input[data-opt-index]").forEach((inputEl) => {
+            inputEl.addEventListener("input", () => {
+                const optIdx = parseInt(inputEl.getAttribute("data-opt-index"), 10);
+                q.options[optIdx] = inputEl.value;
+                this.syncCorrectAnswerOptions(q);
+            });
+        });
+
+        this.syncCorrectAnswerOptions(q);
+    }
+
+    syncCorrectAnswerOptions(questionObj) {
+        const answerSelect = document.getElementById("detailCorrectAnswerSelect");
+        const currentAns = typeof questionObj.answer === "number" ? questionObj.answer : 0;
+
+        answerSelect.innerHTML = questionObj.options
+            .map((optText, idx) => {
+                const labelChar = String.fromCharCode(65 + idx);
+                const preview = (optText || "").trim() ? `：${optText.trim()}` : "";
+                const selectedAttr = idx === currentAns ? "selected" : "";
+                return `<option value="${idx}" ${selectedAttr}>選項 ${labelChar}${preview}</option>`;
+            })
+            .join("");
+    }
+
+    saveCurrentDraftQuestionFromUI() {
+        const q = this.draftExam?.questions?.[this.draftQuestionIndex];
+        if (!q) return;
+
+        q.title = document.getElementById("detailQuestionTitleInput").value;
+        const optionInputs = document.querySelectorAll("#detailOptionsContainer input[data-opt-index]");
+        if (optionInputs.length > 0) {
+            q.options = Array.from(optionInputs).map(el => el.value);
+        }
+        q.answer = parseInt(document.getElementById("detailCorrectAnswerSelect").value, 10) || 0;
     }
 
     // 書本點擊：考試結果列表 Modal
