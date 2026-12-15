@@ -78,9 +78,16 @@ export class ExamFlow {
             if (card) this.startOrResume(this.exams.find((x) => x.exam_id === Number(card.dataset.examId)));
         });
         this.$("resultContentContainer").addEventListener("click", (e) => {
+            const bm = e.target.closest("[data-bm]");
+            if (bm) return this.toggleBookmark(Number(bm.dataset.bm), bm.dataset.on === "1");
+            const save = e.target.closest("[data-bm-save]");
+            if (save) return this.saveNote(Number(save.dataset.bmSave));
             const row = e.target.closest("[data-attempt-id]");
             if (row) return this.showAttemptDetail(Number(row.dataset.attemptId));
-            if (e.target.closest("[data-back-list]")) this.renderResultList();
+            if (e.target.closest("[data-back-list]")) {
+                this.detailAttemptId = null;
+                this.renderResultList();
+            }
         });
     }
 
@@ -358,12 +365,17 @@ export class ExamFlow {
         box.innerHTML = `<p class="rs-empty">載入中…</p>`;
         this.$("resultModal").classList.add("active");
         try {
-            const [att, wrong] = await Promise.all([
+            const [att, wrong, chs, bms] = await Promise.all([
                 api.myAttempts({ course_id: course.course_id, per_page: 100 }),
                 api.wrongQuestions({ course_id: course.course_id, per_page: 50 }),
+                api.myChapterStats({ course_id: course.course_id }).catch(() => null),
+                api.bookmarks({ course_id: course.course_id, per_page: 100 }).catch(() => ({ data: [] })),
             ]);
             this.attempts = att.data;
             this.wrong = wrong.data;
+            this.chapterStats = chs?.data?.chapters ?? [];
+            this.bookmarks = bms.data;
+            this.bookmarked = new Set(this.bookmarks.map((b) => b.question_id));
             this.renderResultList();
         } catch (err) {
             box.innerHTML = `<p class="rs-empty">${esc(describeError(err))}</p>`;
@@ -393,6 +405,7 @@ export class ExamFlow {
                     <div class="rs-q">${esc(w.content)}</div>
                     <div class="rs-mine">你上次的答案：${esc(mine)} ｜ 正確答案：${esc(right)}</div>
                     <div class="rs-meta">答錯 ${w.wrong_times} 次${w.explanation ? `<br>解析：${esc(w.explanation)}` : ""}</div>
+                    ${bmButton(w.question_id, this.bookmarked.has(w.question_id))}
                 </div>`;
             })
             .join("");
@@ -403,13 +416,87 @@ export class ExamFlow {
                 <div class="result-stat-item"><p>已交卷次數</p><span>${done.length} 次</span></div>
                 <div class="result-stat-item"><p>及格次數</p><span style="color:#63ff7f">${passedCount} 次</span></div>
             </div>
+            ${this.chapterHtml()}
             <h4 class="rs-h">作答紀錄（點一筆看逐題解析）</h4>
             ${attemptRows || `<p class="rs-empty">還沒有作答紀錄</p>`}
             <h4 class="rs-h">錯題本</h4>
-            ${wrongRows || `<p class="rs-empty">${this.attempts.length ? "目前沒有可檢視的錯題（考卷結束後才會出現）" : "太棒了！目前沒有錯題紀錄"}</p>`}`;
+            ${wrongRows || `<p class="rs-empty">${this.attempts.length ? "目前沒有可檢視的錯題（考卷結束後才會出現）" : "太棒了！目前沒有錯題紀錄"}</p>`}
+            ${this.bookmarkHtml()}`;
+    }
+
+    /** 章節掌握度（F-15）：只算考卷結束、可以看解析的題目，由弱到強 */
+    chapterHtml() {
+        const rows = (this.chapterStats ?? []).filter((c) => c.total > 0);
+        if (!rows.length) return "";
+        return `<h4 class="rs-h">章節掌握度（由弱到強）</h4>
+            <div class="rs-chapters">${rows
+                .map((c) => {
+                    const pct = Math.round(c.correct_rate ?? 0); // 後端回的是百分比 0～100
+                    return `<div class="rs-ch"><span class="rs-ch-name">${esc(c.name)}</span>
+                        <span class="rs-bar" role="img" aria-label="${esc(c.name)} 答對 ${pct}%"><i style="width:${pct}%" class="${pct < 60 ? "weak" : ""}"></i></span>
+                        <span class="rs-ch-pct">${pct}%<small>（${c.correct}/${c.total}）</small></span></div>`;
+                })
+                .join("")}</div>
+            <p class="rs-note">只算已經結束、可以看解析的考卷。低於 60% 的章節值得再複習。</p>`;
+    }
+
+    /** 我的收藏（F-16）：可以寫筆記、取消收藏 */
+    bookmarkHtml() {
+        const items = this.bookmarks ?? [];
+        return `<h4 class="rs-h">我的收藏（${items.length} 題）</h4>${
+            items.length
+                ? items
+                      .map((b) => {
+                          const right = b.answers_revealed && b.type !== "short" ? optionTexts(b.options ?? [], (b.options ?? []).filter((o) => o.is_correct).map((o) => o.option_id)).join("、") : "";
+                          return `<div class="rs-bm" data-bm-item="${b.question_id}">
+                            <div class="rs-q">${esc(b.content)}</div>
+                            ${right ? `<div class="rs-mine">正確答案：${esc(right)}</div>` : ""}
+                            ${b.explanation ? `<div class="rs-meta">解析：${esc(b.explanation)}</div>` : ""}
+                            <div class="rs-bm-note"><input type="text" maxlength="255" placeholder="寫點筆記給自己（選填）" value="${esc(b.note ?? "")}" data-bm-note="${b.question_id}" />
+                            <button type="button" class="rs-bm-btn" data-bm-save="${b.question_id}">存筆記</button>
+                            <button type="button" class="rs-bm-btn ghost" data-bm="${b.question_id}" data-on="1">取消收藏</button></div>
+                          </div>`;
+                      })
+                      .join("")
+                : `<p class="rs-empty">還沒有收藏。在錯題本或逐題解析裡按「收藏這題」就會出現在這裡。</p>`
+        }`;
+    }
+
+    async toggleBookmark(qid, on) {
+        try {
+            if (on) {
+                await api.unbookmark(qid);
+                this.bookmarked.delete(qid);
+                this.bookmarks = this.bookmarks.filter((b) => b.question_id !== qid);
+                toast("已取消收藏", "success");
+            } else {
+                await api.bookmark(qid);
+                this.bookmarked.add(qid);
+                this.bookmarks = (await api.bookmarks({ course_id: this.course.course_id, per_page: 100 })).data;
+                toast("已收藏，可以在「我的收藏」寫筆記", "success");
+            }
+        } catch (e) {
+            toast(e.status === 404 ? "這題要等考卷結束、可以看解析之後才能收藏" : describeError(e), "error", 5000);
+            return;
+        }
+        if (this.detailAttemptId) this.showAttemptDetail(this.detailAttemptId);
+        else this.renderResultList();
+    }
+
+    async saveNote(qid) {
+        const input = this.$("resultContentContainer").querySelector(`[data-bm-note="${qid}"]`);
+        try {
+            await api.bookmark(qid, input.value.trim());
+            const b = this.bookmarks.find((x) => x.question_id === qid);
+            if (b) b.note = input.value.trim();
+            toast("筆記已儲存", "success");
+        } catch (e) {
+            toast(describeError(e), "error", 5000);
+        }
     }
 
     async showAttemptDetail(attemptId) {
+        this.detailAttemptId = attemptId;
         const box = this.$("resultContentContainer");
         box.innerHTML = `<p class="rs-empty">載入中…</p>`;
         try {
@@ -436,6 +523,7 @@ export class ExamFlow {
                             <div class="rs-mine">你的答案：${esc(mine)}</div>
                             <div class="rs-mine">正確答案：${esc(right)}</div>
                             ${a.explanation ? `<div class="rs-meta">解析：${esc(a.explanation)}</div>` : ""}
+                            ${bmButton(a.question_id, this.bookmarked?.has(a.question_id))}
                         </div>`;
                     })
                     .join("");
@@ -443,4 +531,9 @@ export class ExamFlow {
             box.innerHTML = `<button type="button" class="auth-link rs-back" data-back-list>⬅ 回到列表</button><p class="rs-empty">${esc(describeError(err))}</p>`;
         }
     }
+}
+
+/** 收藏按鈕：已收藏的再按一次就取消 */
+function bmButton(qid, on) {
+    return `<button type="button" class="rs-bm-btn${on ? " on" : ""}" data-bm="${qid}" data-on="${on ? 1 : 0}" aria-pressed="${on ? "true" : "false"}">${on ? "★ 已收藏" : "☆ 收藏這題"}</button>`;
 }

@@ -7,64 +7,66 @@
 | 後端語言 | PHP 8.2 以上（`declare(strict_types=1)`） | 課程指定；8.x 有型別、`match`、具名參數 |
 | 資料庫 | **XAMPP 內建 MariaDB 10.4+**，或 MySQL 8.0.16+ | `CHECK` 需實際生效（MariaDB 10.2.1+ / MySQL 8.0.16+）；相容性見 [02 §3.8](02-database.md#38-xamppmariadb與-mysql-8-的相容性) |
 | DB 存取 | PDO（`pdo_mysql`） + Prepared Statement | 防 SQL Injection；不使用 ORM，SQL 清楚可展示 |
-| Web Server | Apache 2.4（`mod_rewrite`） | XAMPP 內建；以 `.htaccess` 轉送 API |
-| 前端 | HTML5、CSS3、JavaScript（ES Modules）、Bootstrap 5 | 靜態頁面以 `fetch` 呼叫 API；不需前端建置工具 |
-| 圖表 | Chart.js（P1） | 統計報表 |
-| 套件管理 | Composer（PSR-4 autoload） | 少量依賴：`vlucas/phpdotenv`、`phpunit/phpunit` |
-| 測試 | PHPUnit + 真實 MySQL 測試資料庫 | 外鍵、鎖、CHECK 無法用 SQLite 忠實模擬 |
+| Web Server | 開發：PHP 內建伺服器 `php -S localhost:8000 -t public public/router.php`；正式：Apache 2.4（`mod_rewrite`、`mod_headers`） | `router.php` 負責轉送 `/api/v1/*` 並替前端頁面加安全標頭；Apache 以 `.htaccess` 達成同樣效果 |
+| 前端 | Vite 多頁應用（`index.html` 學生／老師、`admin.html` 管理員）、JavaScript（ES Modules）、three.js（3D 星球畫面）、GSAP（動畫） | 前端是獨立的專案 `space-quiz/`，以 `fetch` 呼叫 API（`src/api.js`）；開發時由 Vite 把 `/api` 代理到 `localhost:8000`，上線時 build 成靜態檔放進 `public/`；管理員後台用原生 JS，不依賴框架 |
+| 圖表 | 自己用 inline SVG 畫（`admin/dashboard.js` 的 `barChart`） | 只有一張長條圖，不值得為此引入圖表套件 |
+| 套件管理 | 後端**不使用 Composer**：自寫 `src/autoload.php`（PSR-4 風格）與 `Config`（讀 `.env`）；前端用 npm | 後端零第三方依賴，XAMPP 裝好就能跑，不用另外安裝 Composer |
+| 測試 | `tests/` 底下的 PHP 腳本（`smoke_m1`～`smoke_m9`、`unit_domain.php`）打真實的 HTTP 服務與 MySQL；前端用 Playwright 做瀏覽器 E2E | 外鍵、鎖、CHECK 無法用 SQLite 忠實模擬；腳本不需要安裝任何測試框架，直接 `php tests/smoke_mN.php` |
 | 開發工具 | VS Code（共用設定在 `.vscode/`，見 README）、phpMyAdmin、MySQL Workbench、REST Client / Postman、Git | 統一編輯器設定與除錯流程 |
-| 容器 | Docker Compose（選用） | 讓組員環境一致 |
+| 容器 | 目前**沒有**附 Docker 設定（§9.2 是未實作的設計草案） | 開發直接用 XAMPP 與 `php -S` |
 
-**不使用框架的取捨**：整個後端只有約 50 個端點，自寫一個精簡路由器即可，且能在報告中完整說明請求如何被處理。若改用 Slim 或 Laravel，分層與資料庫設計不需變動。
+**不使用框架的取捨**：整個後端約 70 個端點，自寫一個精簡路由器即可，且能在報告中完整說明請求如何被處理。若改用 Slim 或 Laravel，分層與資料庫設計不需變動。
 
 ## 2. 專案結構
 
 ```text
-quiz-system/
-├─ public/                      # Apache DocumentRoot，只有這裡對外
-│  ├─ index.html                # 首頁
-│  ├─ login.html  register.html
-│  ├─ student/                  # 學生頁面（my-courses、exam、result、wrong-questions …）
-│  ├─ teacher/                  # 老師頁面（courses、questions、exam-builder、grading、stats …）
-│  ├─ admin/                    # 管理員頁面（users）
-│  ├─ assets/
-│  │  ├─ css/
-│  │  ├─ js/
-│  │  │  ├─ api.js              # fetch 包裝：帶 CSRF、統一處理錯誤信封
-│  │  │  └─ pages/              # 每個頁面各自的腳本
-│  │  └─ img/
-│  └─ api/
-│     ├─ index.php              # 前端控制器：所有 /api/v1/* 都進這裡
-│     └─ .htaccess              # 重寫規則
+quiz-system/                      # 後端（PHP）
+├─ public/                      # 網站根目錄，只有這裡對外
+│  ├─ router.php                # php -S 用：轉送 /api/v1/*、替前端頁面加安全標頭
+│  ├─ .htaccess                 # Apache 用：/admin 重寫、安全標頭
+│  ├─ api/
+│  │  ├─ index.php              # 前端控制器：所有 /api/v1/* 都進這裡
+│  │  └─ .htaccess              # 重寫規則
+│  └─ （上線時把前端 build 出來的 index.html、admin.html、assets/ 放在這裡）
 ├─ src/                         # 後端程式（namespace App\）
-│  ├─ Core/                     # Router、Request、Response、Database、Session、Config、Validator
+│  ├─ autoload.php              # 自寫的 PSR-4 風格 autoloader（不用 Composer）
+│  ├─ Core/                     # Router、Request、Response、Database、Session、Auth、Config、Validator、ErrorHandler
 │  ├─ Http/
 │  │  ├─ Controllers/           # 每個 domain 一個 Controller
 │  │  └─ Middleware/            # Auth、MustChangePassword、Csrf、Role
-│  ├─ Services/                 # 業務規則與 transaction 邊界
+│  ├─ Services/                 # 業務規則與 transaction 邊界（含 AuthThrottle 限流規則）
 │  ├─ Repositories/             # 所有 SQL
-│  ├─ Domain/                   # 純邏輯：AttemptDeadline、Exam 狀態判斷、題型規則
+│  ├─ Domain/                   # 純邏輯：AttemptRules、ExamRules、QuestionRules
 │  ├─ Serializers/              # 回應結構（學生版 / 老師版分開）
-│  └─ Support/                  # 錯誤類別、日期工具、字串工具
+│  └─ Support/                  # AppException、RateLimiter、ClientIp、SecurityHeaders、Sql、Dates …
 ├─ config/
-│  ├─ app.php                   # 讀取 .env 的設定
 │  └─ routes.php                # 路由表
 ├─ database/
 │  ├─ schema.sql                # 完整建表（含 CHECK、索引）
-│  ├─ seed.sql                  # 測試資料
+│  ├─ seed.sql 等               # 測試資料與正式用的初始資料
 │  └─ migrations/               # 之後的結構變更：NNN_description.sql
 ├─ bin/
 │  └─ finalize_overdue.php      # 逾時作答處理（排程）
 ├─ tests/
-│  ├─ Unit/
-│  ├─ Integration/
-│  ├─ Api/
-│  └─ Concurrency/
-├─ docs/                        # 本規劃文件、ER 圖
-├─ .env.example
-├─ composer.json
-├─ docker-compose.yml  Dockerfile
-└─ phpunit.xml
+│  ├─ support.php               # 測試共用：HTTP Client、check()、清理函式
+│  ├─ smoke_m1.php … smoke_m9.php   # 各功能群組的整合測試
+│  └─ unit_domain.php           # Domain 純邏輯的單元測試
+├─ docs/                        # 本規劃文件
+├─ storage/                     # 日誌等執行時產生的檔案（不進版控）
+└─ .env.example
+
+space-quiz/                       # 前端（Vite）
+├─ index.html                   # 學生／老師入口（選身分 → 登入 → 3D 星球）
+├─ admin.html                   # 管理員後台入口（/admin）
+├─ vite.config.js               # 多頁設定、/api 代理、/admin 路由
+├─ public/                      # 靜態資源（圖片、貼圖）
+└─ src/
+   ├─ api.js                    # fetch 包裝：帶 CSRF、統一處理錯誤信封、describeError
+   ├─ main.js                   # 流程：選身分 → 登入視窗 → 學生／老師場景
+   ├─ auth/                     # 選身分轉場、登入／註冊視窗
+   ├─ scenes/                   # MainScene（學生）、TeacherScene（老師）
+   ├─ ui/                       # 作答、結果、個人資料、題目編輯、CSV 匯入等視窗
+   └─ admin/                    # 管理員後台（hash 路由）
 ```
 
 安全重點：只有 `public/` 是網站根目錄，`src/`、`config/`、`.env`、`database/` 都在網頁無法直接存取的位置。
@@ -222,14 +224,13 @@ Log 寫到 `storage/logs/app-YYYY-MM-DD.log`，每個請求帶 `request_id`；lo
 
 | 層 | 內容 | 工具 |
 | --- | --- | --- |
-| 單元 | `AttemptDeadline` 計算、題型規則、`Validator`、狀態機轉換判斷 | PHPUnit |
-| 整合 | Repository／Service 對真實 MySQL：批改（四種題型、全對／漏選／多選／未作答）、次數上限、transaction 回滾、FK RESTRICT 防護 | PHPUnit + `quiz_system_test` |
-| API | 以 `php -S` 或 Apache 起服務，用 HTTP 客戶端走完整流程；每個端點的權限（401 / 403 / 404） | PHPUnit（Guzzle）或 Postman collection |
-| 併發 | 同時開始作答、重複交卷、暫存與交卷競爭、撤回與開始競爭 | 多個 PDO 連線／多個 `curl` 同時送出 |
-| 資料庫約束 | schema 套到空白 DB 全部成功；CHECK、UNIQUE、FK 的違反案例會被擋下（已有 `schema.sql` + `seed.sql` 的實測結果） | PHPUnit |
+| 單元 | `Domain/` 的純邏輯：作答截止時間、題型規則、考卷狀態轉換 | `php tests/unit_domain.php` |
+| API 整合 | 對**真實的 HTTP 服務與 MySQL** 走完整流程：註冊登入、修課、作答、批改（四種題型）、次數上限、每個端點的權限（401 / 403 / 404）、CSRF、XSS／SQL 注入輸入、速率限制、註銷帳號、CSV 匯入 | `php tests/smoke_m1.php`～`smoke_m9.php`（共用 `tests/support.php`） |
+| 資料庫約束 | schema 套到空白 DB 全部成功；CHECK、UNIQUE、FK 的違反案例會被擋下 | smoke 測試與 `database/` 的實測 |
+| 前端 E2E | 在真實瀏覽器走完整畫面流程：選身分、登入、作答、老師出題與匯入、管理員後台、方向鍵操作 | Playwright（Chromium） |
 | 手動驗收 | 依 [01](01-features.md) 的功能逐項走流程；各角色畫面 | 檢核表 |
 
-**測試資料庫**：獨立的 `quiz_system_test`；每個測試類別前載入 `schema.sql` 與最小 fixture，每個測試用 transaction 包住並於結束 rollback（併發測試例外，改用事後清表）。**不使用 SQLite 取代 MySQL。**
+**測試資料**：smoke 測試會用 `smoke+…@example.test` 這類 Email 自己建立帳號與資料，結束時由 `smokeCleanup` 清掉，**不需要任何既有帳號密碼**；但它們連的是 `.env` 設定的資料庫，所以請用開發用的資料庫跑，不要對正式資料庫執行。速率限制會擋住測試反覆登入，所以 `support.php` 的 `Client` 預設在每次登入／註冊前清空 `rate_limits`，只有專門測限流的 `smoke_m8` 把它關掉。
 
 **最少必測的情境清單**
 
@@ -247,7 +248,7 @@ Log 寫到 `storage/logs/app-YYYY-MM-DD.log`，每個請求帶 `request_id`；lo
 
 ### 9.1 開發環境（XAMPP）
 
-1. 專案放在 `C:\xampp\htdocs\quiz-system`，將 Apache 的 DocumentRoot 或 VirtualHost 指向 `public/`。
+1. 專案放在 `C:\xampp\htdocs\quiz-system`。最簡單的開發方式是不經過 Apache：在專案根目錄執行 `php -S localhost:8000 -t public public/router.php`。要用 Apache 的話，把 DocumentRoot 或 VirtualHost 指向 `public/`。
 2. 啟用 `mod_rewrite`，`public/api/.htaccess`：
 
    ```apache
@@ -257,9 +258,12 @@ Log 寫到 `storage/logs/app-YYYY-MM-DD.log`，每個請求帶 `request_id`；lo
    ```
 
 3. 以 phpMyAdmin 或指令匯入 `database/schema.sql`、`database/seed.sql`，步驟見 [`database/README.md`](../database/README.md)。XAMPP 的 MySQL 實際是 MariaDB，相容性見 [02 §3.8](02-database.md#38-xamppmariadb與-mysql-8-的相容性)。
-4. 複製 `.env.example` 為 `.env` 並填入資料庫帳密；`composer install`。
+4. 複製 `.env.example` 為 `.env` 並填入資料庫帳密（後端沒有 Composer 依賴，不需要 `composer install`）。
+5. 前端另外在 `space-quiz/` 執行 `npm install`、`npm run dev`，開 `http://localhost:5173`。
 
-### 9.2 Docker Compose（選用）
+### 9.2 Docker Compose（選用，**尚未實作**）
+
+> 專案目前沒有附 `docker-compose.yml` 或 `Dockerfile`，下面只是之後想容器化時的設計草案。
 
 ```yaml
 services:

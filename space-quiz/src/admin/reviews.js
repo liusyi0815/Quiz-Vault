@@ -9,17 +9,17 @@ export async function mount(container, ctx) {
     let decision = "";
 
     container.innerHTML = `
-        ${headHtml("老師審核", "核准後，老師才能登入、出題與查看班級。被退回的人下次登入會看到原因，可以修正後重新申請。")}
+        ${headHtml("老師審核", "核准之後，老師才能登入、出題、看班級。被退回的人下次登入會看到原因，改好可以再申請。")}
         <section class="a-panel" aria-labelledby="aPendingTitle">
             <div class="a-panel-head">
-                <h2 class="a-h2 gold" id="aPendingTitle">老師註冊審核</h2>
+                <h2 class="a-h2 gold" id="aPendingTitle">等你審核的老師</h2>
                 <span class="a-muted small" id="aPendCount"></span>
             </div>
             <div id="aPending" class="a-loading">載入中…</div>
         </section>
         <section class="a-panel" aria-labelledby="aHistTitle">
             <div class="a-panel-head">
-                <h2 class="a-h2" id="aHistTitle">審核歷史</h2>
+                <h2 class="a-h2" id="aHistTitle">審核過的人</h2>
                 <select id="aHistFilter" class="a-select" aria-label="篩選結果">
                     <option value="">全部結果</option><option value="approved">只看核准</option><option value="rejected">只看退回</option>
                 </select>
@@ -61,7 +61,7 @@ export async function mount(container, ctx) {
             container.querySelector("#aPendCount").textContent = r.meta.total ? `${r.meta.total} 位等待審核` : "";
             pendingBox.classList.remove("a-loading");
             if (r.data.length === 0) {
-                pendingBox.innerHTML = `<div class="a-empty">目前沒有待審核的老師。</div>`;
+                pendingBox.innerHTML = `<div class="a-empty">沒有人在排隊，現在很清閒。</div>`;
                 return;
             }
             pendingBox.innerHTML = r.data.map(pendingCard).join("") + (r.meta.total > r.data.length ? `<p class="a-muted small">只顯示最早的 ${r.data.length} 筆，共 ${r.meta.total} 筆。</p>` : "");
@@ -165,7 +165,7 @@ export async function mount(container, ctx) {
             if (mine !== histSeq) return;
             histBox.classList.remove("a-loading");
             if (r.data.length === 0) {
-                histBox.innerHTML = `<div class="a-empty">還沒有審核紀錄。</div>`;
+                histBox.innerHTML = `<div class="a-empty">還沒有審核過任何人。</div>`;
                 return;
             }
             histBox.innerHTML = `

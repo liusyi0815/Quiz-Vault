@@ -1,27 +1,28 @@
 import "./admin.css";
 import { api, apiEvents, describeError } from "../api.js";
 import { esc, toast, withBusy } from "../ui/dom.js";
-import { openDialog, brandHtml } from "./ui.js";
+import { openDialog, brandHtml, orb } from "./ui.js";
+import { startStars } from "./stars.js";
 import * as dashboard from "./dashboard.js";
 import * as reviews from "./reviews.js";
 import * as users from "./users.js";
 import * as audit from "./audit.js";
+import * as tags from "./tags.js";
 
 /**
  * 管理後台（/admin）。獨立於學生的 3D 介面，只有管理員能進來。
  * 流程：api.me → 沒登入就顯示登入 → 不是管理員就請登出 → 須改密碼就先改 → 進入後台。
  */
 const root = document.getElementById("admin");
+startStars();
 
 const VIEWS = {
-    dashboard: { title: "總覽", mod: dashboard },
-    reviews: { title: "老師審核", mod: reviews },
-    users: { title: "帳號管理", mod: users },
-    audit: { title: "操作紀錄", mod: audit },
+    dashboard: { title: "總覽", planet: 1, mod: dashboard },
+    reviews: { title: "老師審核", planet: 3, mod: reviews },
+    users: { title: "帳號管理", planet: 5, mod: users },
+    tags: { title: "標籤", planet: 6, mod: tags },
+    audit: { title: "操作紀錄", planet: 7, mod: audit },
 };
-
-/** 設計稿有、但後端還沒有的功能：放在側邊欄，標示「未開放」，不做假資料 */
-const SOON = ["題庫管理", "學校與班級", "公告", "系統設定"];
 
 // ---------------------------------------------------------------- 登入、改密碼
 
@@ -42,12 +43,12 @@ function loginScreen(message = "") {
         authCard(
             "管理員登入",
             `<form id="aLogin" novalidate>
-                <label class="a-field"><span>Email</span><input name="email" type="email" autocomplete="username" required /></label>
-                <label class="a-field"><span>密碼</span><input name="password" type="password" autocomplete="current-password" required /></label>
+                <label class="a-field"><span>Email</span><input name="email" type="email" autocomplete="username" placeholder="admin@school.edu.tw" required /></label>
+                <label class="a-field"><span>密碼</span><input name="password" type="password" autocomplete="current-password" placeholder="請輸入密碼" required /></label>
                 <p class="a-error" role="alert" id="aErr">${esc(message)}</p>
                 <button type="submit" class="a-btn primary block">登入</button>
             </form>
-            <p class="a-muted small" style="margin-top:16px">這裡只有管理員能使用。學生請回到<a href="/">首頁</a>。</p>`
+            <p class="a-auth-foot">這裡只給管理員使用。學生或老師請<a href="/">回到首頁</a>。</p>`
         );
         const form = document.getElementById("aLogin");
         const err = document.getElementById("aErr");
@@ -56,16 +57,16 @@ function loginScreen(message = "") {
             e.preventDefault();
             err.textContent = "";
             if (!form.email.value.trim() || !form.password.value) {
-                err.textContent = "Email 與密碼都要填";
+                err.textContent = "Email 和密碼都要填喔";
                 return;
             }
             await withBusy(form.querySelector("button"), async () => {
-                form.querySelector("button").textContent = "請稍候…";
+                form.querySelector("button").textContent = "登入中…";
                 try {
                     const data = await api.login(form.email.value.trim(), form.password.value);
                     if (data.user.role !== "admin") {
                         await api.logout().catch(() => {});
-                        err.textContent = "這個帳號不是管理員，無法使用管理後台。";
+                        err.textContent = "這個帳號不是管理員，進不了後台。";
                         return;
                     }
                     resolve(data);
@@ -79,7 +80,7 @@ function loginScreen(message = "") {
 
 function changePasswordForm({ forced }) {
     return `<form id="aPw" novalidate>
-        ${forced ? '<p class="a-muted">這個帳號的密碼是臨時的，請先改成只有你知道的密碼。</p>' : ""}
+        ${forced ? '<p class="a-muted">這是臨時密碼，先換成只有你自己知道的密碼再繼續。</p>' : ""}
         <label class="a-field"><span>目前的密碼</span><input name="old" type="password" autocomplete="current-password" required /></label>
         <label class="a-field"><span>新密碼（至少 8 個字元）</span><input name="new1" type="password" autocomplete="new-password" required /></label>
         <label class="a-field"><span>再輸入一次新密碼</span><input name="new2" type="password" autocomplete="new-password" required /></label>
@@ -97,7 +98,7 @@ function bindChangePassword(form, onDone) {
         e.preventDefault();
         err.textContent = "";
         if (form.new1.value !== form.new2.value) {
-            err.textContent = "兩次輸入的新密碼不一樣";
+            err.textContent = "兩次輸入的新密碼不一樣，再檢查一下";
             return;
         }
         await withBusy(form.querySelector('[type="submit"]'), async () => {
@@ -143,10 +144,8 @@ function shell() {
                 ${brandHtml()}
                 <nav aria-label="主選單" id="aNav">
                     ${Object.entries(VIEWS)
-                        .map(([k, v]) => `<a href="#/${k}" data-view="${k}">${esc(v.title)}${k === "reviews" ? '<span class="a-badge" id="aBadge" hidden></span>' : ""}</a>`)
+                        .map(([k, v]) => `<a href="#/${k}" data-view="${k}">${orb(v.planet)}<span class="a-nav-text">${esc(v.title)}</span>${k === "reviews" ? '<span class="a-badge" id="aBadge" hidden></span>' : ""}</a>`)
                         .join("")}
-                    <span class="a-nav-label">之後會開放</span>
-                    ${SOON.map((t) => `<span class="a-nav-soon" aria-disabled="true">${esc(t)}<small>未開放</small></span>`).join("")}
                 </nav>
                 <div class="a-me">
                     <div class="a-me-row">
@@ -203,7 +202,7 @@ async function route() {
     });
     document.title = `${VIEWS[name].title}｜題庫星空 管理員後台`;
     const main = document.getElementById("aMain");
-    main.innerHTML = '<p class="a-loading">載入中…</p>';
+    main.innerHTML = '<p class="a-loading">載入中，稍等一下…</p>';
     const view = document.createElement("div");
     await VIEWS[name].mod.mount(view, ctx);
     if (token !== navToken) return; // 載入途中又換頁了

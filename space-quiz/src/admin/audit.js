@@ -8,7 +8,7 @@ export async function mount(container) {
     const f = { action: "", from: "", to: "", page: 1 };
 
     container.innerHTML = `
-        ${headHtml("操作紀錄", "每一次建立帳號、改身份、停用、重設密碼、審核老師、刪除標籤都會留下一筆，只能看、不能改。紀錄裡不會有密碼。")}
+        ${headHtml("操作紀錄", "建立帳號、改身份、停用、重設密碼、審核老師、刪除標籤，每一件事都會記一筆。只能看，不能改，也不會記密碼。")}
         <div class="a-filters">
             <label class="a-field inline"><span>操作</span>
                 <select id="aAction" class="a-select"><option value="">全部</option>${Object.entries(ACTIONS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
@@ -48,7 +48,7 @@ export async function mount(container) {
             if (mine !== seq) return; // 只採用最新一次的回應
             box.classList.remove("a-loading");
             if (r.data.length === 0) {
-                box.innerHTML = `<div class="a-empty"><p>沒有符合條件的紀錄。</p></div>`;
+                box.innerHTML = `<div class="a-empty"><p>沒有符合的紀錄，換個條件試試。</p></div>`;
                 return;
             }
             box.innerHTML = `

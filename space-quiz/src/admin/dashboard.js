@@ -1,13 +1,14 @@
 import { api, describeError } from "../api.js";
 import { formatDateTime } from "../ui/dom.js";
 import { ACTIONS, describeAudit } from "./labels.js";
-import { esc, headHtml, showError } from "./ui.js";
+import { esc, headHtml, orb, showError } from "./ui.js";
 
 const nf = new Intl.NumberFormat("zh-TW");
 
-function stat(label, value, { href, note, noteKind = "", small = false } = {}) {
+function stat(label, value, { href, note, noteKind = "", small = false, planet = 1 } = {}) {
     const tag = href ? "a" : "div";
     return `<${tag} class="a-stat${small ? " small-card" : ""}" ${href ? `href="${href}"` : ""}>
+        ${orb(planet)}
         <span class="a-stat-label">${esc(label)}</span>
         <strong class="a-stat-value">${nf.format(value)}</strong>
         ${note ? `<span class="a-stat-note ${noteKind}">${esc(note)}</span>` : ""}
@@ -62,17 +63,22 @@ export function barChart(series) {
 function compareNote(series) {
     const today = series.at(-1)?.started ?? 0;
     const yesterday = series.at(-2)?.started ?? 0;
-    if (yesterday === 0) return { note: today === 0 ? "今天還沒有人作答" : "昨天沒有作答紀錄", noteKind: "" };
+    if (yesterday === 0) return { note: today === 0 ? "今天還沒有人作答" : "昨天沒人作答，沒得比", noteKind: "" };
     const pct = Math.round(((today - yesterday) / yesterday) * 100);
-    return { note: `較昨日 ${pct >= 0 ? "+" : ""}${pct}%`, noteKind: pct >= 0 ? "up" : "" };
+    return { note: `比昨天 ${pct >= 0 ? "+" : ""}${pct}%`, noteKind: pct >= 0 ? "up" : "" };
+}
+
+function greeting() {
+    const h = new Date().getHours();
+    return h < 5 ? "夜深了" : h < 12 ? "早安" : h < 18 ? "午安" : "晚上好";
 }
 
 /** 總覽：數據卡、近期作答量、待審核老師、最近操作紀錄 */
 export async function mount(container, ctx) {
     let days = 7;
     container.innerHTML = `
-        ${headHtml("管理後台", "審核老師、管理帳號，掌握全站狀況。", `<label class="a-search">搜尋帳號
-            <input type="search" id="aSearch" placeholder="姓名或 Email，按 Enter" /></label>`)}
+        ${headHtml(`${greeting()}，${ctx.user.username}`, "這是今天全站的狀況。", `<label class="a-search">找帳號
+            <input type="search" id="aSearch" placeholder="輸入姓名或 Email，按 Enter" /></label>`)}
         <div id="aDash" class="a-loading">載入中…</div>`;
     const box = container.querySelector("#aDash");
     container.querySelector("#aSearch").onkeydown = (e) => {
@@ -98,33 +104,33 @@ export async function mount(container, ctx) {
             box.style.gap = "28px";
             box.innerHTML = `
                 <section aria-label="全站數據" class="a-stats">
-                    ${stat("學生帳號", o.users.students, { note: `已停用帳號 ${o.users.disabled} 個` })}
-                    ${stat("老師帳號", o.users.teachers, { note: o.users.pending_teachers ? `${o.users.pending_teachers} 位等待審核` : "沒有待審核", noteKind: o.users.pending_teachers ? "warn" : "" })}
-                    ${stat("題庫題目", o.content.questions, { note: `已發佈考卷 ${o.content.exams.published} 份` })}
-                    ${stat("今日開始作答", series.at(-1)?.started ?? 0, todayCard)}
+                    ${stat("學生", o.users.students, { planet: 2, note: o.users.disabled ? `其中 ${o.users.disabled} 個帳號已停用` : "全部都正常使用" })}
+                    ${stat("老師", o.users.teachers, { planet: 4, note: o.users.pending_teachers ? `${o.users.pending_teachers} 位在等你審核` : "沒有人在排隊審核", noteKind: o.users.pending_teachers ? "warn" : "" })}
+                    ${stat("題庫題目", o.content.questions, { planet: 6, note: `目前有 ${o.content.exams.published} 份考卷開放中` })}
+                    ${stat("今天開始作答", series.at(-1)?.started ?? 0, { planet: 8, ...todayCard })}
                 </section>
                 <section aria-label="更多數據" class="a-stats">
-                    ${stat("管理員", o.users.admins, { small: true })}
-                    ${stat("課程", o.content.courses, { small: true })}
-                    ${stat("累計作答", o.attempts.total, { small: true })}
-                    ${stat("已交卷待批改", o.attempts.submitted, { small: true })}
+                    ${stat("管理員", o.users.admins, { small: true, planet: 1 })}
+                    ${stat("課程", o.content.courses, { small: true, planet: 3 })}
+                    ${stat("累計作答", o.attempts.total, { small: true, planet: 5 })}
+                    ${stat("等老師批改", o.attempts.submitted, { small: true, planet: 7 })}
                 </section>
                 <div class="a-cols">
                     <section class="a-panel wide" aria-labelledby="aChartT">
                         <div class="a-card-head">
-                            <h2 class="a-h2" id="aChartT">近 ${days} 日作答量</h2>
+                            <h2 class="a-h2" id="aChartT">最近 ${days} 天，大家作答了多少</h2>
                             <div class="a-seg" role="group" aria-label="天數">
                                 ${[7, 14, 30].map((n) => `<button type="button" data-days="${n}" class="${n === days ? "on" : ""}" aria-pressed="${n === days}">${n} 天</button>`).join("")}
                             </div>
                         </div>
-                        ${shown.every((s) => s.started === 0 && s.submitted === 0) ? `<p class="a-muted small" style="margin:0">這 ${days} 天還沒有人作答。</p>` : ""}
+                        ${shown.every((s) => s.started === 0 && s.submitted === 0) ? `<p class="a-muted small" style="margin:0">這 ${days} 天都還沒有人作答，圖表是空的。</p>` : ""}
                         ${barChart(shown)}
                     </section>
                     <section class="a-panel narrow" aria-labelledby="aPendT">
-                        <h2 class="a-h2 gold" id="aPendT">老師註冊審核</h2>
+                        <h2 class="a-h2 gold" id="aPendT">等你審核的老師</h2>
                         ${
                             pend.data.length === 0
-                                ? '<div class="a-empty">目前沒有待審核的老師。</div>'
+                                ? '<div class="a-empty">沒有人在排隊，現在很清閒。</div>'
                                 : pend.data
                                       .map(
                                           (u) => `<div class="a-pend" style="padding:10px 0">
@@ -134,14 +140,14 @@ export async function mount(container, ctx) {
                                       )
                                       .join("")
                         }
-                        <a class="a-btn gold" href="#/reviews">${pend.meta.total ? `前往審核（共 ${pend.meta.total} 位）` : "查看審核歷史"}</a>
+                        <a class="a-btn gold" href="#/reviews">${pend.meta.total ? `去審核（共 ${pend.meta.total} 位）` : "看過去的審核紀錄"}</a>
                     </section>
                 </div>
                 <section class="a-panel" aria-labelledby="aLogT">
-                    <div class="a-panel-head"><h2 class="a-h2" id="aLogT">最近操作紀錄</h2><a href="#/audit" class="a-muted small" style="text-decoration:underline">查看全部</a></div>
+                    <div class="a-panel-head"><h2 class="a-h2" id="aLogT">最近發生的事</h2><a href="#/audit" class="small">看全部</a></div>
                     ${
                         logs.data.length === 0
-                            ? '<div class="a-empty">還沒有操作紀錄。</div>'
+                            ? '<div class="a-empty">還沒有任何紀錄。</div>'
                             : `<div class="a-rows">${logs.data
                                   .map((l) => `<div class="a-row"><span class="t">${formatDateTime(l.created_at)}</span><span class="who">${esc(l.actor.username)}</span><span class="what">${esc(ACTIONS[l.action] ?? l.action)}：${esc(describeAudit(l))}</span></div>`)
                                   .join("")}</div>`

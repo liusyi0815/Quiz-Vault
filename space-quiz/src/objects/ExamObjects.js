@@ -10,25 +10,54 @@ export function createFlag(subjectName) {
     pole.position.y = 1.25;
     group.add(pole);
     
-    // 旗面 (使用 Canvas 產生文字)
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#89d8ff';
-    ctx.fillRect(0, 0, 128, 64);
-    ctx.fillStyle = '#000000';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(subjectName, 64, 32);
-    const texture = new THREE.CanvasTexture(canvas);
-    const flagGeo = new THREE.PlaneGeometry(1.2, 0.6);
-    const flagMat = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
-    const flagMesh = new THREE.Mesh(flagGeo, flagMat);
-    flagMesh.position.set(0.6, 2.1, 0);
-    group.add(flagMesh);
-    
+    // 旗面：寬度依課名長度調整（字的大小固定，字多旗面就長）。
+    // 星球會自轉，所以正反兩面各放一片，背面的貼圖左右翻轉，從哪一面看都是正的字。
+    const H = 128;              // 貼圖高度（px）
+    const FLAG_H = 0.6;         // 旗面高度（3D 單位）
+    const PAD = 36;             // 左右留白（px）
+    const MAX_W = 3.2;          // 旗面最長（3D 單位），再長就縮小字
+    const font = (px) => `bold ${px}px "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif`;
+    const measure = document.createElement("canvas").getContext("2d");
+    let px = 60;
+    measure.font = font(px);
+    let textW = measure.measureText(subjectName).width;
+    const maxTextW = (MAX_W / FLAG_H) * H - PAD * 2;
+    if (textW > maxTextW) {
+        px = Math.max(28, Math.floor((px * maxTextW) / textW));
+        measure.font = font(px);
+        textW = measure.measureText(subjectName).width;
+    }
+    const W = Math.ceil(Math.max(textW + PAD * 2, H * 1.6)); // 最短也有 1.6 : 1，字少時不會變成方塊
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W * 2; // 兩倍解析度，近看也清楚
+    canvas.height = H * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.fillStyle = "#89d8ff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#000000";
+    ctx.font = font(px);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(subjectName, W / 2, H / 2, W - PAD);
+
+    const front = new THREE.CanvasTexture(canvas);
+    front.colorSpace = THREE.SRGBColorSpace;
+    const back = front.clone();
+    back.wrapS = THREE.RepeatWrapping;
+    back.repeat.x = -1; // 左右翻轉
+    back.needsUpdate = true;
+
+    const flagW = (W / H) * FLAG_H;
+    const flagGeo = new THREE.PlaneGeometry(flagW, FLAG_H);
+    const frontMesh = new THREE.Mesh(flagGeo, new THREE.MeshBasicMaterial({ map: front, side: THREE.FrontSide }));
+    const backMesh = new THREE.Mesh(flagGeo, new THREE.MeshBasicMaterial({ map: back, side: THREE.BackSide }));
+    for (const m of [frontMesh, backMesh]) {
+        m.position.set(flagW / 2, 2.1, 0); // 旗面左邊緣貼著旗竿
+        group.add(m);
+    }
+
     group.userData.type = "exam_flag";
     return group;
 }

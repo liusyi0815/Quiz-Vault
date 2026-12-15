@@ -1,5 +1,5 @@
 import { api, describeError } from "../api.js";
-import { esc, toast } from "./dom.js";
+import { confirmBox, esc, toast } from "./dom.js";
 import { parseCsv, readCsvFile, templateBlob, toQuestions } from "./csvImport.js";
 
 const TYPES = { single: "單選", multiple: "多選", truefalse: "是非", short: "簡答" };
@@ -46,6 +46,8 @@ export class ExamQuestionEditor {
         this.bankQ = "";
         this.importOpen = false;
         this.pending = null;
+        this.editing = null;
+        this.randomOpen = false;
         this.bank = [];
         this.chapters = [];
         document.getElementById("qeTitle").textContent = `【${exam.title}】編輯題目`;
@@ -57,6 +59,7 @@ export class ExamQuestionEditor {
                 question_id: q.question_id, content: q.content, type: q.type, score: Number(q.score) || 10,
             }));
             this.chapters = chapters.data;
+            this.allTags = (await api.tags({ per_page: 100 }).catch(() => ({ data: [] }))).data;
             await this.loadBank();
         } catch (err) {
             this.body.innerHTML = `<p class="qe-error">${esc(describeError(err))}</p>`;
@@ -85,6 +88,7 @@ export class ExamQuestionEditor {
                         <span class="qe-type">${TYPES[q.type] ?? q.type}</span>
                         <span class="qe-text">${i + 1}. ${esc(q.content)}</span>
                         <input class="qe-score" type="number" min="0.5" max="100" step="0.5" value="${q.score}" data-i="${i}" aria-label="配分" />
+                        <button type="button" class="exam-item-btn qe-small" data-edit="${q.question_id}">修改</button>
                         <button type="button" class="qe-x" data-rm="${i}" aria-label="移除">✕</button>
                     </div>`
                   )
@@ -97,8 +101,9 @@ export class ExamQuestionEditor {
                 ${rows}
             </section>
             <section class="qe-sec">
-                <h4>② 新增題目</h4>
-                <form id="qeForm" class="qe-form" novalidate>
+                <h4 id="qeFormTitle">${this.editing ? `② 修改題目` : "② 新增題目"}</h4>
+                ${this.editing?.in_use ? `<p class="qe-note-warn">這題已經有人作答，或在已發佈的考卷裡，所以題型、題目內容與選項不能改（避免成績對不上）；難度、章節、解析、標籤還可以改。</p>` : ""}
+                <form id="qeForm" class="qe-form ${this.editing ? "qe-editing" : ""}" novalidate>
                     <div class="qe-line">
                         <select id="qeChapter" aria-label="章節">
                             ${this.chapters.map((c) => `<option value="${c.chapter_id}">${esc(c.name)}</option>`).join("")}
@@ -113,8 +118,13 @@ export class ExamQuestionEditor {
                     <textarea id="qeContent" rows="2" maxlength="2000" placeholder="題目內容"></textarea>
                     <div id="qeOpts"></div>
                     <input id="qeExplain" type="text" maxlength="1000" placeholder="解析（選填，考卷結束後學生看得到）" />
+                    <input id="qeTags" type="text" maxlength="300" placeholder="標籤（選填，用逗號分隔，例如：SQL, JOIN）" list="qeTagList" />
+                    <datalist id="qeTagList">${(this.allTags ?? []).map((t) => `<option value="${esc(t.name)}"></option>`).join("")}</datalist>
                     <p id="qeFormErr" class="qe-error" role="alert"></p>
-                    <button type="submit" class="exam-item-btn" id="qeAdd">新增並加入考卷</button>
+                    <div class="qe-line">
+                        <button type="submit" class="exam-item-btn" id="qeAdd">${this.editing ? "儲存修改" : "新增並加入考卷"}</button>
+                        ${this.editing ? '<button type="button" class="btn-cancel qe-small" id="qeCancelEdit">取消修改</button>' : ""}
+                    </div>
                 </form>
             </section>
             <section class="qe-sec">
@@ -126,9 +136,31 @@ export class ExamQuestionEditor {
                 ${bankRows.length ? `<button type="button" class="exam-item-btn qe-all" id="qePickAll">全部加入考卷（${bankRows.length} 題）</button>` : ""}
                 ${
                     bankRows.length
-                        ? bankRows.map((q) => `<div class="qe-row"><span class="qe-type">${TYPES[q.type] ?? q.type}</span><span class="qe-text">${esc(q.content)}<small>　${esc(q.chapter?.name ?? "")}</small></span><button type="button" class="exam-item-btn" data-pick="${q.question_id}">加入</button></div>`).join("")
+                        ? bankRows.map((q) => `<div class="qe-row"><span class="qe-type">${TYPES[q.type] ?? q.type}</span><span class="qe-text">${esc(q.content)}<small>　${esc(q.chapter?.name ?? "")}</small></span><button type="button" class="exam-item-btn" data-pick="${q.question_id}">加入</button><button type="button" class="exam-item-btn qe-small" data-edit="${q.question_id}">修改</button><button type="button" class="btn-cancel qe-small" data-off="${q.question_id}" title="停用後組卷不會再挑到這題">停用</button></div>`).join("")
                         : `<p class="qe-muted">題庫裡沒有（更多）符合的題目。</p>`
                 }
+            </section>
+            <section class="qe-sec">
+                <details id="qeRandom" ${this.randomOpen ? "open" : ""}>
+                    <summary>③-2 隨機抽題（依章節、難度、標籤）</summary>
+                    <p class="qe-muted">抽題會先把上面目前的題目清單存起來，再把抽到的題目加進考卷；已經在考卷裡、或已停用的題目不會被抽到。</p>
+                    <div class="qe-chips">${this.chapters.map((c) => `<label class="qe-chip"><input type="checkbox" class="qe-rch" value="${c.chapter_id}" /> ${esc(c.name)}</label>`).join("") || '<span class="qe-muted">還沒有章節</span>'}</div>
+                    <p class="qe-muted" style="margin-top:2px">不勾章節＝整門課都可以抽。</p>
+                    <input id="qeRTags" type="text" maxlength="300" placeholder="只抽有這些標籤的題目（選填，逗號分隔，有任一個就算）" list="qeTagList" />
+                    <div class="qe-line qe-rmode">
+                        <label><input type="radio" name="qeRMode" value="diff" checked /> 依難度</label>
+                        <label>簡單 <input type="number" id="qeR1" min="0" max="200" value="0" /></label>
+                        <label>中等 <input type="number" id="qeR2" min="0" max="200" value="0" /></label>
+                        <label>困難 <input type="number" id="qeR3" min="0" max="200" value="0" /></label>
+                    </div>
+                    <div class="qe-line qe-rmode">
+                        <label><input type="radio" name="qeRMode" value="count" /> 不分難度，共</label>
+                        <label><input type="number" id="qeRCount" min="1" max="200" value="5" /> 題</label>
+                        <label style="margin-left:auto">每題配分 <input type="number" id="qeRScore" min="0.5" max="100" step="0.5" value="10" /></label>
+                    </div>
+                    <p id="qeRErr" class="qe-error" role="alert"></p>
+                    <button type="button" class="exam-item-btn" id="qeRandomGo">開始抽題</button>
+                </details>
             </section>
             <section class="qe-sec">
                 <details id="qeImport" ${this.importOpen ? "open" : ""}>
@@ -143,23 +175,112 @@ export class ExamQuestionEditor {
             </section>`;
         this.bind(bankRows);
         this.renderOptions();
+        if (this.editing) this.fillForm(this.editing);
     }
 
-    renderOptions() {
+    /** 把要修改的題目填進 ② 的表單 */
+    fillForm(q) {
+        const $ = (id) => document.getElementById(id);
+        $("qeChapter").value = String(q.chapter?.chapter_id ?? "");
+        $("qeChapterNew").hidden = true;
+        $("qeType").value = q.type;
+        $("qeDiff").value = String(q.difficulty ?? 1);
+        $("qeContent").value = q.content ?? "";
+        $("qeExplain").value = q.explanation ?? "";
+        $("qeTags").value = (q.tags ?? []).map((t) => t.name ?? t).join(", ");
+        this.renderOptions(q.options ?? []);
+        if (q.in_use) {
+            ["qeType", "qeContent"].forEach((id) => ($(id).disabled = true));
+            $("qeOpts").querySelectorAll("input").forEach((el) => (el.disabled = true));
+        }
+        $("qeFormTitle").scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+
+    /** 隨機抽題：先把目前清單存起來（後端是直接加進考卷），再抽，最後重新讀回考卷題目 */
+    async randomDraw() {
+        const $ = (id) => document.getElementById(id);
+        const err = (m) => ($("qeRErr").textContent = m);
+        err("");
+        const body = { score_each: Number($("qeRScore").value) || 1 };
+        const chs = [...this.body.querySelectorAll(".qe-rch:checked")].map((x) => Number(x.value));
+        if (chs.length) body.chapter_ids = chs;
+        const tags = [...new Set($("qeRTags").value.split(/[,，、;]/).map((t) => t.trim()).filter(Boolean))];
+        if (tags.length) body.tags = tags;
+        if (this.body.querySelector("input[name=qeRMode]:checked").value === "diff") {
+            const by = {};
+            ["1", "2", "3"].forEach((d) => { const n = Number($("qeR" + d).value) || 0; if (n > 0) by[d] = n; });
+            if (!Object.keys(by).length) return err("請至少填一種難度的題數");
+            body.by_difficulty = by;
+        } else {
+            const n = Number($("qeRCount").value) || 0;
+            if (n < 1) return err("題數至少 1 題");
+            body.count = n;
+        }
+        const btn = $("qeRandomGo");
+        btn.disabled = true;
+        try {
+            await api.setExamQuestions(this.exam.id, this.chosen.map((q, i) => ({ question_id: q.question_id, score: Number(q.score), sort_order: i + 1 })));
+            const r = await api.randomQuestions(this.exam.id, body);
+            const detail = (await api.examDetail(this.exam.id)).data;
+            this.chosen = (detail.questions ?? []).map((q) => ({ question_id: q.question_id, content: q.content, type: q.type, score: Number(q.score) || 10 }));
+            this.hooks.onSaved?.(this.exam.id, this.chosen.length);
+            await this.loadBank().catch(() => {});
+            this.render();
+            toast(`抽到 ${r.meta?.added ?? r.data?.length ?? 0} 題，已加進考卷（現在共 ${this.chosen.length} 題）`, "success", 5000);
+        } catch (e) {
+            const DIFF = { 1: "簡單", 2: "中等", 3: "困難" };
+            if (e.code === "INSUFFICIENT_QUESTIONS") {
+                const lack = (e.details ?? []).map((d) => `${d.difficulty ? DIFF[d.difficulty] + "題" : "題目"}要 ${d.requested} 題，只有 ${d.available} 題`).join("；");
+                err(`符合條件的題目不夠，這次沒有抽任何題：${lack}`);
+            } else err(describeError(e));
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async startEdit(id) {
+        try {
+            this.editing = (await api.question(id)).data;
+            this.render();
+        } catch (e) {
+            toast(describeError(e), "error", 5000);
+        }
+    }
+
+    async deactivate(id) {
+        const q = this.bank.find((x) => x.question_id === id);
+        if (!(await confirmBox(`要停用這題嗎？「${q?.content ?? ""}」\n停用後組卷不會再挑到它；已經考過的成績不受影響。`, { okText: "停用", danger: true }))) return;
+        try {
+            await api.deactivateQuestion(id);
+            if (this.editing?.question_id === id) this.editing = null;
+            await this.loadBank();
+            this.render();
+            toast("已停用這題", "success");
+        } catch (e) {
+            toast(describeError(e), "error", 5000);
+        }
+    }
+
+    renderOptions(prefill = null) {
         const type = document.getElementById("qeType").value;
         const box = document.getElementById("qeOpts");
         if (type === "short") {
             box.innerHTML = `<p class="qe-muted">簡答題沒有選項，交卷後由老師評分。</p>`;
         } else if (type === "truefalse") {
-            box.innerHTML = `<label class="qe-opt"><input type="radio" name="qeTF" value="對" checked /> 答案是「對」</label>
-                             <label class="qe-opt"><input type="radio" name="qeTF" value="錯" /> 答案是「錯」</label>`;
+            const ansIsFalse = prefill ? prefill.some((o) => o.content === "錯" && o.is_correct) : false;
+            box.innerHTML = `<label class="qe-opt"><input type="radio" name="qeTF" value="對" ${ansIsFalse ? "" : "checked"} /> 答案是「對」</label>
+                             <label class="qe-opt"><input type="radio" name="qeTF" value="錯" ${ansIsFalse ? "checked" : ""} /> 答案是「錯」</label>`;
         } else {
             const multi = type === "multiple";
-            const n = multi ? 4 : 4;
+            const n = Math.max(4, prefill?.length ?? 0);
             box.innerHTML =
-                Array.from({ length: n }, (_, i) => `<label class="qe-opt">
-                    <input type="${multi ? "checkbox" : "radio"}" name="qeCorrect" value="${i}" ${!multi && i === 0 ? "checked" : ""} aria-label="正確答案" />
-                    <input type="text" class="qe-optText" maxlength="500" placeholder="選項 ${String.fromCharCode(65 + i)}" /></label>`).join("") +
+                Array.from({ length: n }, (_, i) => {
+                    const o = prefill?.[i];
+                    const on = o ? o.is_correct : !multi && i === 0;
+                    return `<label class="qe-opt">
+                    <input type="${multi ? "checkbox" : "radio"}" name="qeCorrect" value="${i}" ${on ? "checked" : ""} aria-label="正確答案" />
+                    <input type="text" class="qe-optText" maxlength="500" placeholder="選項 ${String.fromCharCode(65 + i)}" value="${o ? esc(o.content) : ""}" /></label>`;
+                }).join("") +
                 `<p class="qe-muted">勾選／點選的是正確答案${multi ? "（可複選，至少 1 個）" : ""}。空白的選項會被忽略。</p>`;
         }
     }
@@ -182,6 +303,9 @@ export class ExamQuestionEditor {
             }
         );
         $("qeType").onchange = () => this.renderOptions();
+        this.body.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => this.startEdit(+b.dataset.edit)));
+        this.body.querySelectorAll("[data-off]").forEach((b) => (b.onclick = () => this.deactivate(+b.dataset.off)));
+        $("qeCancelEdit")?.addEventListener("click", () => { this.editing = null; this.render(); });
         $("qeChapter").onchange = (e) => ($("qeChapterNew").hidden = e.target.value !== "__new");
         if (!this.chapters.length) {
             $("qeChapter").value = "__new";
@@ -201,6 +325,8 @@ export class ExamQuestionEditor {
             this.render();
         });
         $("qeImport").addEventListener("toggle", (e) => (this.importOpen = e.target.open));
+        $("qeRandom").addEventListener("toggle", (e) => (this.randomOpen = e.target.open));
+        $("qeRandomGo").onclick = () => this.randomDraw();
         $("qeTemplate").onclick = () => {
             const a = document.createElement("a");
             a.href = URL.createObjectURL(templateBlob());
@@ -264,7 +390,9 @@ export class ExamQuestionEditor {
         if (!content) return err("請輸入題目內容");
 
         let options = [];
-        if (type === "truefalse") {
+        if (this.editing?.in_use) {
+            /* 題型、內容、選項不能改，只送難度、章節、解析、標籤 */
+        } else if (type === "truefalse") {
             const ans = this.body.querySelector("input[name=qeTF]:checked").value;
             options = ["對", "錯"].map((c, i) => ({ content: c, is_correct: c === ans, sort_order: i + 1 }));
         } else if (type !== "short") {
@@ -287,8 +415,23 @@ export class ExamQuestionEditor {
                 this.chapters.push(ch);
                 chapterId = ch.chapter_id;
             }
-            const body = { chapter_id: Number(chapterId), type, content, difficulty: Number($("qeDiff").value), options };
+            const tags = [...new Set($("qeTags").value.split(/[,，、;]/).map((t) => t.trim()).filter(Boolean))];
             const explain = $("qeExplain").value.trim();
+            if (this.editing) {
+                const id = this.editing.question_id;
+                const meta = { chapter_id: Number(chapterId), difficulty: Number($("qeDiff").value), explanation: explain || null, tags };
+                const saved = this.editing.in_use
+                    ? (await api.patchQuestion(id, meta)).data
+                    : (await api.replaceQuestion(id, { ...meta, type, content, options })).data;
+                const c = this.chosen.find((x) => x.question_id === id);
+                if (c) Object.assign(c, { content: saved.content ?? content, type: saved.type ?? type });
+                this.editing = null;
+                await this.loadBank().catch(() => {});
+                this.render();
+                toast("題目已更新", "success");
+                return;
+            }
+            const body = { chapter_id: Number(chapterId), type, content, difficulty: Number($("qeDiff").value), options, tags };
             if (explain) body.explanation = explain;
             const q = (await api.createQuestion(body)).data;
             this.chosen.push({ question_id: q.question_id, content, type, score: 10 });

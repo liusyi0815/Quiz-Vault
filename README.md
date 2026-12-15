@@ -200,21 +200,18 @@ quiz-system/
 | 任務 | 說明 |
 | --- | --- |
 | Dev Server（php -S :8000） | 啟動內建開發伺服器 |
-| Composer Install | 安裝相依套件 |
-| PHPUnit：全部 | 執行測試（`Ctrl+Shift+B` 旁的 Test 預設任務） |
-| Docker：啟動 / 停止 | 啟停 `docker-compose.yml` |
-| DB：重建（schema + seed，Docker） | 重新匯入資料庫 |
+| 冒煙測試（M1～M9） | 各功能群組的整合測試，見上面的測試章節 |
 
 ### 除錯（Xdebug）
 
 1. 在 `php.ini` 啟用 Xdebug 3：`xdebug.mode=debug`、`xdebug.start_with_request=yes`、`xdebug.client_port=9003`。
-2. 在 VS Code 選「Run and Debug」→ **PHP: Listen for Xdebug**（Docker 環境選 Docker 那一項）。
+2. 在 VS Code 選「Run and Debug」→ **PHP: Listen for Xdebug**。
 3. 在 Controller / Service 下中斷點，從瀏覽器或 REST Client 送請求即可停下。
 
 ## 本機環境（預計）
 
 - PHP 8.2+、MySQL 8.0.16+ 或 MariaDB 10.4+、Apache（**XAMPP 即可**）
-- 或使用 Docker Compose，見 [05 §9](docs/05-architecture.md#9-部署)
+- Docker Compose 目前尚未實作，見 [05 §9.2](docs/05-architecture.md)
 
 ## 組員
 

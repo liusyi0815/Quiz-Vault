@@ -9,6 +9,10 @@ import { api, describeError } from "../api.js";
 import { confirmBox, esc, toast, withBusy } from "../ui/dom.js";
 import { ProfileModal } from "../ui/ProfileModal";
 import { ExamQuestionEditor } from "../ui/ExamQuestionEditor";
+import { AttemptGrader } from "../ui/AttemptGrader.js";
+import { ExamSettings } from "../ui/ExamSettings.js";
+import { CourseManager } from "../ui/CourseManager.js";
+import { CourseStats } from "../ui/CourseStats.js";
 
 export class TeacherScene {
     constructor(scene, camera) {
@@ -107,6 +111,10 @@ export class TeacherScene {
         this.createBackBtnDOM();
         this.createExamEditorModalDOM();
         this.createExamResultsModalDOM();
+        this.courseManager = new CourseManager();
+        this.courseStats = new CourseStats();
+        this.examSettings = new ExamSettings({ onSaved: () => this.refreshExams(this.editingSubject) });
+        this.grader = new AttemptGrader({ onChanged: () => this.resultsSubject && this.openExamResultsList(this.resultsSubject) });
 
         this.bindEvents();
     }
@@ -332,8 +340,11 @@ export class TeacherScene {
         book.position.set(-1.8, 3, 0.8);
         this.examGroup.add(book);
 
+        // 紅筆懸空在星球上方（筆尖離地面約 1 個單位），並在 update() 裡上下輕輕飄動
         const pencil = createRedPencil();
-        pencil.position.set(1.6, 4, 0.5);
+        pencil.position.set(1.6, 5.2, 0.5);
+        pencil.userData.baseY = 5.2;
+        this.examPencil = pencil;
         this.examGroup.add(pencil);
 
         planet.mesh.add(this.examGroup);
@@ -350,6 +361,7 @@ export class TeacherScene {
         if (this.currentExamPlanet && this.examGroup) {
             this.currentExamPlanet.mesh.remove(this.examGroup);
             this.examGroup = null;
+            this.examPencil = null;
             this.currentExamPlanet = null;
         }
 
@@ -413,12 +425,19 @@ export class TeacherScene {
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="btn-cancel" id="closeExamEditorBtn" style="width: 100%;">關閉視窗</button>
                     </div>
-                    <button type="button" class="auth-link danger-link" id="deleteCourseBtn">刪除這門課程</button>
+                    <div class="course-tools">
+                        <button type="button" class="exam-item-btn" id="courseSettingsBtn">課程設定（名稱、章節、修課學生）</button>
+                        <button type="button" class="auth-link danger-link" id="deleteCourseBtn">刪除這門課程</button>
+                    </div>
                 </div>
             </div>
         `;
         document.body.insertAdjacentHTML("beforeend", modalHTML);
         document.getElementById("deleteCourseBtn").addEventListener("click", () => this.deleteCurrentCourse());
+        document.getElementById("courseSettingsBtn").addEventListener("click", () => {
+            const c = this.courseByName[this.editingSubject];
+            if (c) this.courseManager.open(c);
+        });
 
         document.getElementById("closeExamEditorBtn").addEventListener("click", () => {
             document.getElementById("teacherExamEditorModal").classList.remove("active");
@@ -471,6 +490,15 @@ export class TeacherScene {
         });
     }
 
+    /** 重新向後端拿這門課的考卷（設定改了標題、限時之後） */
+    async refreshExams(subjectName) {
+        const course = this.courseByName[subjectName];
+        if (!course) return;
+        await this.loadCourseData(course).catch(() => {});
+        if (document.getElementById("teacherExamEditorModal").classList.contains("active")) this.renderTeacherExamList(subjectName);
+        this.updateHUD();
+    }
+
     openExamEditor(subjectName) {
         this.editingSubject = subjectName;
         document.getElementById("teacherExamEditorTitle").innerText = `【${subjectName}】編輯考試列表`;
@@ -496,13 +524,15 @@ export class TeacherScene {
                 exam.status === "draft" ? `<button type="button" class="exam-item-btn" data-act="edit">編輯題目</button>
                     <button type="button" class="exam-item-btn" data-act="publish">發佈</button>
                     <button type="button" class="btn-cancel" data-act="delete" style="padding: 6px 10px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px;">刪除</button>`
-                : exam.status === "published" ? `<button type="button" class="exam-item-btn" data-act="close">關閉</button>` : "";
+                : exam.status === "published" ? `<button type="button" class="exam-item-btn" data-act="unpublish" title="還沒有人作答時，可以撤回成草稿再修改">撤回</button>
+                    <button type="button" class="exam-item-btn" data-act="close">關閉</button>` : "";
+            const settingsBtn = `<button type="button" class="exam-item-btn" data-act="settings">設定</button>`;
             card.innerHTML = `
                 <div>
                     <div class="exam-item-title">${esc(exam.title)}</div>
                     <div class="exam-item-meta">${STATUS[exam.status] ?? exam.status} ｜ 題數：${exam.questionCount} 題 ｜ 限時：${esc(exam.time)}</div>
                 </div>
-                <div style="display: flex; gap: 8px;">${act}</div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">${settingsBtn}${act}</div>
             `;
             card.querySelectorAll("[data-act]").forEach((btn) =>
                 btn.addEventListener("click", async () => {
@@ -510,6 +540,19 @@ export class TeacherScene {
                     try {
                         if (act === "edit") {
                             this.questionEditor.open(this.courseByName[subjectName], exam);
+                            return;
+                        }
+                        if (act === "settings") {
+                            this.examSettings.open(exam.id);
+                            return;
+                        }
+                        if (act === "unpublish") {
+                            if (!(await confirmBox(`要把「${exam.title}」撤回成草稿嗎？撤回後學生看不到這份考卷，你可以再改題目和設定。`, { okText: "撤回" }))) return;
+                            await api.unpublishExam(exam.id);
+                            exam.status = "draft";
+                            toast("已撤回成草稿", "success");
+                            this.renderTeacherExamList(subjectName);
+                            this.updateHUD();
                             return;
                         }
                         if (act === "delete") {
@@ -523,7 +566,10 @@ export class TeacherScene {
                         this.updateHUD();
                     } catch (err) {
                         const d = err.details?.[0];
-                        toast(err.code === "EXAM_PUBLISH_CHECK_FAILED" ? "還不能發佈：考卷需要先有題目（請按「編輯題目」）" : describeError(err), "error", 5000);
+                        toast(
+                            err.code === "EXAM_PUBLISH_CHECK_FAILED" ? "還不能發佈：考卷需要先有題目（請按「編輯題目」）"
+                            : err.code === "HAS_ATTEMPTS" ? "已經有學生作答過，不能撤回。可以改用「關閉」，或在「設定」延長結束時間。"
+                            : describeError(err), "error", 6000);
                     }
                 })
             );
@@ -566,6 +612,7 @@ export class TeacherScene {
                 res.data.forEach((a) => {
                     if (a.status === "in_progress") return;
                     results.push({
+                        attemptId: a.attempt_id,
                         name: a.student?.username ?? a.user?.username ?? a.username ?? "（學生）",
                         email: a.student?.email ?? a.user?.email ?? a.email ?? "",
                         examTitle: exams[i].title,
@@ -587,7 +634,7 @@ export class TeacherScene {
 
         const rowsHTML = results.length > 0
             ? results.map(r => `
-                <div class="wrong-question-item" style="background: rgba(47, 56, 62, 0.85); border-color: rgba(255, 215, 0, 0.45); color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                <div class="wrong-question-item result-row" data-attempt="${r.attemptId}" data-who="${esc(r.name)}" role="button" tabindex="0" title="點一下查看作答${r.pending ? "並給分" : ""}" style="background: rgba(47, 56, 62, 0.85); border-color: rgba(255, 215, 0, 0.45); color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer;">
                     <div>
                         <div style="font-weight: bold; color: #ffd700;">${esc(r.name)}${r.email ? `（${esc(r.email)}）` : ""}</div>
                         <div style="font-size: 13px; color: #e5e7eb; margin-top: 2px;">${esc(r.examTitle)}</div>
@@ -595,7 +642,7 @@ export class TeacherScene {
                     </div>
                     <div style="text-align: right;">
                         <div style="font-size: 18px; font-weight: bold; color: ${r.passed ? "#63ff7f" : "#ff6b81"};">${r.score} 分</div>
-                        <div style="font-size: 12px; color: #ddd;">${r.pending ? "待評分" : r.passed ? "及格" : "未及格"}</div>
+                        <div style="font-size: 12px; color: ${r.pending ? "#ffd700" : "#ddd"};">${r.pending ? `有 ${r.pending} 題待評分，點我給分` : r.passed ? "及格" : "未及格"}</div>
                     </div>
                 </div>
             `).join("")
@@ -616,11 +663,20 @@ export class TeacherScene {
                     <span style="color: #63ff7f;">${passCount} 份</span>
                 </div>
             </div>
-            <h4 style="color: #232323; margin-bottom: 10px; font-size: 16px;">學生作答明細：</h4>
+            <button type="button" class="exam-item-btn" id="openCourseStatsBtn" style="width:auto;margin:4px 0 12px">看題目與章節分析（哪題最難、哪章最弱）</button>
+            <h4 style="color: #232323; margin-bottom: 10px; font-size: 16px;">學生作答明細（點一筆可查看、評分）：</h4>
             <div style="display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto;">
                 ${rowsHTML}
             </div>
         `;
+        document.getElementById("openCourseStatsBtn").onclick = () =>
+            this.courseStats.open(this.courseByName[subjectName], this.teacherExamsBySubject[subjectName] || []);
+        container.querySelectorAll(".result-row").forEach((row) => {
+            const go = () => this.grader.open(row.dataset.attempt, row.dataset.who);
+            row.onclick = go;
+            row.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), go());
+        });
+        this.resultsSubject = subjectName;
     }
 
     bindEvents() {
@@ -831,6 +887,9 @@ export class TeacherScene {
         });
         if (this.createCoursePlanet) {
             this.createCoursePlanet.mesh.rotation.y += 0.005;
+        }
+        if (this.examPencil) {
+            this.examPencil.position.y = this.examPencil.userData.baseY + Math.sin(performance.now() / 600) * 0.12;
         }
         this.updateCharacter();
     }

@@ -150,3 +150,90 @@
 .btn-confirm.btn-danger { background: #c0392b; border-color: #c0392b; color: #fff; }
 .btn-confirm.btn-danger:hover { background: #a93226; }
 .auth-link.danger-link { color: #b3261e; margin-top: 4px; }
+
+/* 作答評分（AttemptGrader） */
+.ag-summary { margin: 0 0 10px; color: #232323; font-size: 15px; }
+.ag-summary b { color: #b8860b; }
+.ag-q { margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(47,56,62,.85); color: #fff; }
+.ag-q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; line-height: 1.5; }
+.ag-pts { margin-left: auto; font-size: 12px; color: #9ca3af; }
+.ag-opts { list-style: none; margin: 8px 0 4px; padding: 0; font-size: 14px; color: #d6dbe0; }
+.ag-opts li { padding: 2px 0; }
+.ag-opts .ag-ok { color: #63ff7f; }
+.ag-opts .ag-wrong { color: #ff8a95; }
+.ag-result { font-size: 13px; }
+.ag-result.good { color: #63ff7f; }
+.ag-result.bad { color: #ff8a95; }
+.ag-answer { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,.35); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.ag-grade { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.ag-grade label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #e5e7eb; }
+.ag-grade input { width: 110px; padding: 6px 8px; border-radius: 6px; border: 1px solid #cfd6dd; background: #f1f1f1; color: #101820; font-size: 14px; }
+.ag-grade .btn-confirm { width: auto; padding: 8px 14px; }
+.ag-state { font-size: 13px; color: #ffd700; }
+.ag-err { min-height: 18px; margin: 4px 0 0; color: #ff8a95; font-size: 13px; }
+#agModal { z-index: 1000; }
+
+/* 出題視窗：修改模式 */
+.qe-small { padding: 4px 10px !important; font-size: 12px !important; width: auto !important; flex: none; }
+.qe-form.qe-editing { outline: 2px solid #ffd700; outline-offset: 4px; border-radius: 6px; }
+.qe-note-warn { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: rgba(255,215,0,.15); color: #6b5500; font-size: 13px; }
+.qe-form input:disabled, .qe-form textarea:disabled, .qe-form select:disabled { opacity: .55; cursor: not-allowed; }
+
+/* 考卷設定 */
+#esModal { z-index: 1000; }
+.es-box { width: min(560px, calc(100vw - 32px)); }
+.es-note { margin: 0 0 12px; color: #444; font-size: 14px; }
+.es-form { display: flex; flex-direction: column; gap: 10px; }
+.es-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #232323; flex: 1 1 140px; }
+.es-form input { padding: 8px 10px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; font-size: 14px; }
+.es-form input:disabled { background: #e3e6e9; color: #777; }
+.es-row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* 課程設定 */
+#cmModal { z-index: 1000; }
+.course-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.course-tools .exam-item-btn { width: auto; }
+.cm-ch .cm-name { flex: 1 1 160px; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #cfd6dd; background: #f1f1f1; color: #101820; font-size: 14px; }
+.cm-count { color: #c9d1d9; font-size: 12px; white-space: nowrap; }
+.qe-row button:disabled { opacity: .35; cursor: not-allowed; }
+
+/* 隨機抽題 */
+.qe-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+.qe-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.7); color: #1a1a1a; font-size: 13px; cursor: pointer; }
+.qe-rmode { align-items: center; font-size: 13px; color: #1a1a1a; }
+.qe-rmode label { display: inline-flex; align-items: center; gap: 4px; }
+.qe-rmode input[type=number] { width: 64px; padding: 4px 6px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; }
+#qeRandom summary, #qeImport summary { cursor: pointer; font-weight: 700; }
+
+/* 章節掌握度、收藏 */
+.rs-chapters { display: flex; flex-direction: column; gap: 6px; }
+.rs-ch { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto; align-items: center; gap: 10px; color: #1b1b1b; font-size: 14px; }
+.rs-ch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-bar { height: 10px; border-radius: 5px; background: #d9dde1; overflow: hidden; }
+.rs-bar i { display: block; height: 100%; background: #1c8c3b; }
+.rs-bar i.weak { background: #c0392b; }
+.rs-ch-pct { font-variant-numeric: tabular-nums; font-weight: bold; }
+.rs-ch-pct small { font-weight: normal; color: #4a4a4a; margin-left: 2px; }
+.rs-note { font-size: 12px; color: #4a4a4a; margin: 6px 0 0; }
+.rs-bm-btn { margin-top: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid #b8860b; background: #fff8dc; color: #6b5500; font-size: 12px; cursor: pointer; }
+.rs-bm-btn.on { background: #ffd700; color: #1a1300; border-color: #b8860b; }
+.rs-bm-btn.ghost { background: transparent; border-color: #9aa0a6; color: #4a4a4a; }
+.rs-bm { padding: 10px 12px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #d4b106; background: #fffdf0; color: #1b1b1b; }
+.rs-bm-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.rs-bm-note input { flex: 1 1 180px; padding: 5px 8px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; font-size: 13px; }
+.rs-bm-note .rs-bm-btn { margin-top: 0; }
+
+/* 老師：題目與章節分析 */
+#csModal { z-index: 1000; }
+.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em auto; align-items: center; gap: 10px; padding: 4px 0; color: #fff; font-size: 14px; }
+.qe-sec > .cs-row { grid-template-columns: minmax(80px, 28%) 1fr 3.2em auto; padding: 6px 10px; margin-bottom: 4px; border-radius: 8px; background: rgba(47,56,62,.85); }
+.cs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
+.cs-bar i { display: block; height: 100%; background: #63ff7f; }
+.cs-bar i.weak { background: #ff6b81; }
+.cs-pct { font-weight: bold; text-align: right; font-variant-numeric: tabular-nums; }
+.cs-n { color: #c9d1d9; font-size: 12px; white-space: nowrap; }
+.cs-q { padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: rgba(47,56,62,.85); color: #fff; }
+.cs-q-head { display: flex; gap: 6px; align-items: baseline; }
+.cs-q-text { overflow-wrap: anywhere; }
+#csExam { padding: 4px 8px; border-radius: 6px; }

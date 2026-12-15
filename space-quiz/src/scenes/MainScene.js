@@ -260,9 +260,11 @@ export class MainScene {
         book.position.set(-1.8, 3, 0.8);
         this.examGroup.add(book);
 
-        // 3. 鉛筆擺在右側，筆尖剛好插入星球表面
+        // 3. 鉛筆懸空在右側上方，在 update() 裡上下輕輕飄動
         const pencil = createPencil();
-        pencil.position.set(1.6, 4, 0.5);
+        pencil.position.set(1.6, 5.2, 0.5);
+        pencil.userData.baseY = 5.2;
+        this.examPencil = pencil;
         this.examGroup.add(pencil);
 
         planet.mesh.add(this.examGroup);
@@ -593,7 +595,10 @@ export class MainScene {
         });
         if (this.joinPlanet) {
             this.joinPlanet.mesh.rotation.y += 0.005;
-        this.updateCharacter();
         }
+        if (this.examPencil?.parent) {
+            this.examPencil.position.y = this.examPencil.userData.baseY + Math.sin(performance.now() / 600) * 0.12;
+        }
+        this.updateCharacter();
     }
 }

@@ -12,7 +12,7 @@ export async function mount(container, ctx) {
     f.q = initQ.trim();
 
     container.innerHTML = `
-        ${headHtml("帳號管理", "搜尋與篩選帳號、改身份、停用或恢復、重設密碼。學生自行註冊，老師可自行申請。", '<button type="button" class="a-btn primary" id="aCreate">建立老師／管理員帳號</button>')}
+        ${headHtml("帳號管理", "找人、改身份、停用或恢復帳號、重設密碼都在這裡。學生自己註冊，老師自己申請。", '<button type="button" class="a-btn primary" id="aCreate">建立老師／管理員帳號</button>')}
         <div class="a-filters">
             <label class="a-field inline"><span>搜尋</span><input type="search" id="aQ" placeholder="姓名或 Email" value="${esc(f.q)}" /></label>
             <label class="a-field inline"><span>身份</span><select id="aRole" class="a-select"><option value="">全部</option>${Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
@@ -49,7 +49,7 @@ export async function mount(container, ctx) {
             if (mine !== seq) return;
             box.classList.remove("a-loading");
             if (r.data.length === 0) {
-                box.innerHTML = `<div class="a-empty"><p>沒有符合條件的使用者。</p></div>`;
+                box.innerHTML = `<div class="a-empty"><p>找不到符合的人，換個條件試試。</p></div>`;
                 return;
             }
             box.innerHTML = `

@@ -3,12 +3,17 @@ import { esc } from "../ui/dom.js";
 
 export { esc };
 
-/** 品牌：行星加環的小圖示 + 「題庫星空／管理員後台」 */
+/** 品牌：使用者端的 UFO + 「題庫星空／管理員後台」 */
 export function brandHtml() {
     return `<p class="a-brand">
-        <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true"><circle cx="17" cy="17" r="12" stroke="#a99bff" stroke-width="1.5"/><ellipse cx="17" cy="17" rx="16" ry="5" stroke="#a99bff" stroke-width="1.5" transform="rotate(-24 17 17)"/><circle cx="17" cy="17" r="3" fill="#ffd27a"/></svg>
+        <img src="/ufo-teacher.png" alt="" width="46" />
         <span class="a-brand-text"><span class="a-brand-name">題庫星空</span><span class="a-brand-sub">管理員後台</span></span>
     </p>`;
+}
+
+/** 側邊欄與數據卡上的小星球（用使用者端的星球貼圖） */
+export function orb(n) {
+    return `<span class="a-orb" style="background-image:url(/planet${n}.jpg)" aria-hidden="true"></span>`;
 }
 
 /** 每個畫面最上面的標題列 */
