@@ -1,24 +1,25 @@
 /*
  * 管理後台：和使用者端同一個宇宙。
- * 純黑的星空底、亮金色（#ffd700）當重點色，青色（#00f6ff）只用在連結與次要資訊，
+ * 白灰黑中性配色：純黑的星空底、白／淺灰當重點色（原本的金色），灰色用在連結與次要資訊，
  * 圖案用使用者端的星球貼圖和 UFO。平的、實心的，不用玻璃霧面、漸層與發光標題。
  * 狀態一律有文字說明，不單靠顏色（核准／退回、啟用／停用都有字）。按鈕與輸入框高度至少 44px。
+ * 錯誤紅（--bad）與成功綠（--ok）保留，確保狀態一眼可辨。
  */
 :root {
     color-scheme: dark;
     --bg: #000;
-    --panel: #070d14;
-    --panel-2: #0b141e;
+    --panel: #0f0f11;
+    --panel-2: #17171a;
     --input: #f1f1f1;
     --input-text: #101820;
-    --line: #22303f;
-    --line-strong: #3a4d61;
+    --line: #2a2a2e;
+    --line-strong: #3d3d43;
     --text: #fff;
-    --soft: #dbe4ee;
-    --muted: #9db0c2;
-    --gold: #ffd700;
-    --gold-dim: rgba(255, 215, 0, .14);
-    --cyan: #00f6ff;
+    --soft: #e4e4e7;
+    --muted: #9b9ba2;
+    --gold: #efeff2;                        /* 重點色：白／近白（取代原金色） */
+    --gold-dim: rgba(255, 255, 255, .1);    /* 重點色的淡底 */
+    --cyan: #b6b9c0;                         /* 連結／次要資訊：淺灰 */
     --ok: #7de3a6;
     --bad: #ff8a95;
     --radius: 8px;
@@ -47,8 +48,8 @@ button { font-family: inherit; }
 /* ---- 登入、強制改密碼：和使用者端的登入框同一個樣子 */
 .a-auth { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .a-auth-card {
-    width: min(420px, 100%); background: rgba(5, 12, 20, .94); border: 2px solid var(--gold);
-    box-shadow: 0 0 22px rgba(255, 215, 0, .3); border-radius: 6px; padding: 26px 28px;
+    width: min(420px, 100%); background: rgba(16, 16, 18, .94); border: 2px solid var(--gold);
+    box-shadow: 0 0 22px rgba(255, 255, 255, .18); border-radius: 6px; padding: 26px 28px;
 }
 .a-auth-card .a-brand { margin-bottom: 14px; }
 .a-auth-card h1 { font-size: 24px; font-weight: 700; color: var(--gold); margin: 0 0 16px; }
@@ -59,7 +60,7 @@ button { font-family: inherit; }
 .a-shell { display: flex; flex-wrap: wrap; min-height: 100vh; }
 .a-side {
     flex: 0 0 236px; padding: 22px 14px; display: flex; flex-direction: column; gap: 22px;
-    background: rgba(3, 8, 14, .92); border-right: 1px solid var(--line);
+    background: rgba(10, 10, 12, .92); border-right: 1px solid var(--line);
     position: sticky; top: 0; height: 100vh; overflow-y: auto;
 }
 .a-side .a-brand { padding: 0 6px; }
@@ -69,13 +70,13 @@ button { font-family: inherit; }
     font-size: 15px; color: var(--soft); border: 1px solid transparent;
 }
 .a-side nav a:hover { background: var(--panel-2); text-decoration: none; color: #fff; }
-.a-side nav a.on { background: var(--gold-dim); border-color: rgba(255, 215, 0, .55); color: var(--gold); font-weight: 700; }
+.a-side nav a.on { background: var(--gold-dim); border-color: rgba(255, 255, 255, .4); color: var(--gold); font-weight: 700; }
 .a-orb { flex: none; width: 26px; height: 26px; border-radius: 50%; background-size: cover; background-position: center; box-shadow: inset -4px -4px 8px rgba(0, 0, 0, .5); }
 .a-nav-text { flex: 1; }
-.a-badge { background: var(--gold); color: #1a1300; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; min-width: 22px; text-align: center; }
+.a-badge { background: var(--gold); color: #141414; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 10px; min-width: 22px; text-align: center; }
 .a-me { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .a-me-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.a-avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: var(--gold); color: #1a1300; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.a-avatar { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 50%; background: var(--gold); color: #141414; display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .a-me-who { min-width: 0; display: flex; flex-direction: column; }
 .a-me-name { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .a-me-actions { display: flex; gap: 8px; }
@@ -121,7 +122,7 @@ body.admin a.a-stat:hover { border-color: var(--gold); text-decoration: none; }
 .a-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .a-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; }
 .a-seg button { font-size: 13px; min-height: 36px; padding: 0 14px; background: transparent; color: var(--muted); border: 0; cursor: pointer; }
-.a-seg button.on { background: var(--gold); color: #1a1300; font-weight: 700; }
+.a-seg button.on { background: var(--gold); color: #141414; font-weight: 700; }
 
 /* ---- 按鈕與表單 */
 .a-btn {
@@ -130,10 +131,10 @@ body.admin a.a-stat:hover { border-color: var(--gold); text-decoration: none; }
     background: transparent; color: var(--soft); border: 1px solid var(--line-strong);
 }
 body.admin a.a-btn { color: var(--soft); }
-.a-btn:hover:not(:disabled) { background: var(--panel-2); color: #fff; border-color: #6a8099; text-decoration: none; }
+.a-btn:hover:not(:disabled) { background: var(--panel-2); color: #fff; border-color: #5a5a60; text-decoration: none; }
 .a-btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.a-btn.primary, body.admin a.a-btn.primary { border-color: var(--gold); background: var(--gold); color: #1a1300; font-weight: 700; }
-.a-btn.primary:hover:not(:disabled) { background: #ffe33d; color: #1a1300; }
+.a-btn.primary, body.admin a.a-btn.primary { border-color: var(--gold); background: var(--gold); color: #141414; font-weight: 700; }
+.a-btn.primary:hover:not(:disabled) { background: #ffffff; color: #141414; }
 .a-btn.gold, body.admin a.a-btn.gold { border-color: var(--gold); color: var(--gold); font-weight: 700; }
 .a-btn.gold:hover:not(:disabled) { background: var(--gold-dim); color: var(--gold); }
 .a-btn.danger { border-color: #d9505f; background: #d9505f; color: #fff; font-weight: 700; }
@@ -146,8 +147,8 @@ body.admin a.a-btn { color: var(--soft); }
 .a-field input, .a-field textarea, .a-select, input[type="date"], .a-search input {
     font: inherit; font-size: 14px; color: var(--input-text); background: var(--input); border: 1px solid #cfd6dd; border-radius: 6px; padding: 0 12px; min-height: 44px;
 }
-.a-field input::placeholder, .a-search input::placeholder, .a-field textarea::placeholder { color: #6b7886; }
-.a-field input:focus, .a-field textarea:focus, .a-select:focus, .a-search input:focus { border-color: var(--gold); outline: 2px solid rgba(255, 215, 0, .5); outline-offset: 0; }
+.a-field input::placeholder, .a-search input::placeholder, .a-field textarea::placeholder { color: #7c7c84; }
+.a-field input:focus, .a-field textarea:focus, .a-select:focus, .a-search input:focus { border-color: var(--gold); outline: 2px solid rgba(255, 255, 255, .35); outline-offset: 0; }
 .a-field textarea { padding: 10px 12px; resize: vertical; }
 .a-field input:not([type="date"]), .a-field textarea { width: 100%; }
 .a-field.inline input { width: 220px; }
@@ -158,17 +159,17 @@ body.admin a.a-btn { color: var(--soft); }
 .a-filters { display: flex; flex-wrap: wrap; align-items: flex-end; }
 
 /* ---- 提示橫幅 */
-.a-callout { display: block; padding: 12px 16px; border-radius: 8px; background: var(--gold-dim); border: 1px solid rgba(255, 215, 0, .5); color: var(--gold) !important; }
+.a-callout { display: block; padding: 12px 16px; border-radius: 8px; background: var(--gold-dim); border: 1px solid rgba(255, 255, 255, .35); color: var(--gold) !important; }
 
 /* ---- 圖表 */
 .a-chart { width: 100%; height: auto; display: block; }
-.a-chart .grid { stroke: #1a2633; stroke-width: 1; }
+.a-chart .grid { stroke: #24242a; stroke-width: 1; }
 .a-chart .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.a-chart .bar-a { fill: var(--cyan); }
+.a-chart .bar-a { fill: #74767d; }
 .a-chart .bar-b { fill: var(--gold); }
 .a-legend { display: flex; gap: 18px; font-size: 13px; color: var(--muted); }
 .a-legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
-.a-legend .sw.a { background: var(--cyan); }
+.a-legend .sw.a { background: #74767d; }
 .a-legend .sw.b { background: var(--gold); }
 
 /* ---- 表格與清單 */
@@ -198,7 +199,7 @@ body.admin a.a-btn { color: var(--soft); }
 
 /* ---- 老師審核 */
 .a-pend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
-.a-initial { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; background: var(--gold-dim); border: 1px solid rgba(255, 215, 0, .5); color: var(--gold); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.a-initial { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; background: var(--gold-dim); border: 1px solid rgba(255, 255, 255, .35); color: var(--gold); display: flex; align-items: center; justify-content: center; font-weight: 700; }
 .a-pend-main { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .a-pend-name { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .a-pend-meta { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
@@ -214,15 +215,15 @@ body.admin a.a-btn { color: var(--soft); }
 .a-reject .a-field { margin: 0; }
 
 /* ---- 對話框 */
-.a-dialog { background: #050c14; color: var(--text); border: 2px solid var(--gold); box-shadow: 0 0 22px rgba(255, 215, 0, .25); border-radius: 6px; padding: 24px; width: min(460px, calc(100vw - 32px)); }
+.a-dialog { background: #121214; color: var(--text); border: 2px solid var(--gold); box-shadow: 0 0 22px rgba(255, 255, 255, .18); border-radius: 6px; padding: 24px; width: min(460px, calc(100vw - 32px)); }
 .a-dialog::backdrop { background: rgba(0, 0, 0, .78); }
 .a-dialog h3 { margin: 0 0 10px; font-weight: 700; font-size: 20px; color: var(--gold); }
 .a-dialog-body { margin: 0 0 12px; overflow-wrap: anywhere; }
 .a-secret { display: flex; gap: 10px; align-items: center; background: var(--input); border: 1px solid #cfd6dd; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; }
-.a-secret code { flex: 1; font: 700 18px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .06em; color: #1a1300; user-select: all; overflow-wrap: anywhere; }
+.a-secret code { flex: 1; font: 700 18px/1.3 ui-monospace, Consolas, monospace; letter-spacing: .06em; color: #141414; user-select: all; overflow-wrap: anywhere; }
 
 /* ---- 提示 */
-.app-toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); max-width: min(90vw, 520px); padding: 12px 18px; border-radius: 6px; background: #050c14; color: var(--text); font-size: 14px; border: 1px solid var(--gold); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 2000; }
+.app-toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); max-width: min(90vw, 520px); padding: 12px 18px; border-radius: 6px; background: #121214; color: var(--text); font-size: 14px; border: 1px solid var(--gold); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 2000; }
 .app-toast.visible { opacity: 1; transform: translate(-50%, 0); }
 .app-toast[data-type="error"] { border-color: var(--bad); }
 .app-toast[data-type="success"] { border-color: var(--ok); }
