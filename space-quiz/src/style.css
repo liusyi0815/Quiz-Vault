@@ -360,11 +360,12 @@ code {
     width: 100%;
     padding: 10px;
     margin-bottom: 20px;
-    background: #c1c0c0;
-    border: 1px solid #908e8e;
-    color: #fff;
+    background: #ffffff;
+    border: 1px solid #c3ccd6;
+    color: #101820;
     border-radius: 6px;
     box-sizing: border-box;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .modal-actions {
@@ -884,36 +885,51 @@ canvas {
     color: #ffe875;
 }
 
-.auth-field input {
+/* 登入前（深色星空）輸入框：
+   靜止＝暗色半透明底、淺灰提示字、低調主色邊框；
+   聚焦＝主色邊框 + 柔光環，與登入後淺色介面的互動行為一致。
+   以 .auth-layer 加權，確保壓過 ui.css 的 .auth-field input（避免被淺白樣式蓋掉）。 */
+.auth-layer .auth-field input {
     width: 100%;
     height: 40px;
     padding: 0 12px;
     box-sizing: border-box;
-    background: rgba(255, 255, 255, 0.14);
-    border: 2px solid #00f6ff;
-    border-radius: 4px;
-    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1.5px solid rgba(0, 246, 255, 0.35);
+    border-radius: 6px;
+    color: #eafcff;
     font-size: 15px;
     outline: none;
-    transition: box-shadow 0.2s ease, background 0.2s ease;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .auth-layer[data-role="teacher"] .auth-field input {
-    border-color: #ffd700;
+    border-color: rgba(255, 215, 0, 0.4);
 }
 
-.auth-field input::placeholder {
-    color: rgba(255, 255, 255, 0.55);
+.auth-layer .auth-field input::placeholder {
+    color: rgba(255, 255, 255, 0.45);
     font-size: 13px;
 }
 
-.auth-field input:focus {
-    background: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 0 10px rgba(0, 246, 255, 0.45);
+.auth-layer .auth-field input:hover:not(:focus) {
+    border-color: rgba(0, 246, 255, 0.6);
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.auth-layer[data-role="teacher"] .auth-field input:hover:not(:focus) {
+    border-color: rgba(255, 215, 0, 0.6);
+}
+
+.auth-layer .auth-field input:focus {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: #00f6ff;
+    box-shadow: 0 0 0 3px rgba(0, 246, 255, 0.18), 0 0 12px rgba(0, 246, 255, 0.4);
 }
 
 .auth-layer[data-role="teacher"] .auth-field input:focus {
-    box-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
+    border-color: #ffd700;
+    box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.18), 0 0 12px rgba(255, 215, 0, 0.4);
 }
 
 .auth-error-msg {

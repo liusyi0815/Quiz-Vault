@@ -24,7 +24,8 @@
 .auth-field span { display: block; font-size: 14px; color: #101010; margin-bottom: 4px; }
 .auth-field input, .modal-box input[type="search"] {
     width: 100%; padding: 10px; margin: 0; box-sizing: border-box; border-radius: 6px;
-    background: #f2f2f2; color: #1b1b1b; border: 1px solid #908e8e; font-size: 15px;
+    background: #ffffff; color: #101820; border: 1px solid #c3ccd6; font-size: 15px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .auth-note { font-size: 14px; color: #101010; margin: 0 0 12px; }
 .auth-error { min-height: 20px; margin: 0 0 10px; font-size: 14px; color: #8b0000; font-weight: bold; }
@@ -237,3 +238,60 @@
 .cs-q-head { display: flex; gap: 6px; align-items: baseline; }
 .cs-q-text { overflow-wrap: anywhere; }
 #csExam { padding: 4px 8px; border-radius: 6px; }
+
+/* ── 統一輸入框互動（登入後淺色介面）──────────────────────────────
+   所有 modal／編輯器／設定／評分／收藏的輸入框共用同一種外觀與聚焦行為：
+   靜止＝白底、淺灰邊、淺灰提示字；滑入＝邊框加深；聚焦＝藍色邊框＋柔光環。
+   與登入前深色介面「低調預設、聚焦亮起」的互動模型一致。 */
+.modal-box input, .modal-box input[type="search"], .modal-box textarea, .modal-box select,
+.auth-field input,
+.qe-score, .qe-optText,
+.qe-form input[type=text], .qe-form textarea, .qe-form select,
+.qe-line input, .qe-line select,
+.es-form input,
+.ag-grade input,
+.qe-rmode input[type=number],
+.cm-ch .cm-name,
+.rs-bm-note input {
+    background: #ffffff;
+    color: #101820;
+    border: 1px solid #c3ccd6;
+    border-radius: 6px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.modal-box input::placeholder, .modal-box textarea::placeholder,
+.auth-field input::placeholder,
+.qe-optText::placeholder,
+.qe-form input[type=text]::placeholder, .qe-form textarea::placeholder,
+.qe-line input::placeholder,
+.es-form input::placeholder,
+.ag-grade input::placeholder,
+.rs-bm-note input::placeholder {
+    color: #9aa5b1;
+}
+.modal-box input:hover:not(:disabled):not(:focus), .modal-box textarea:hover:not(:disabled):not(:focus), .modal-box select:hover:not(:disabled):not(:focus),
+.auth-field input:hover:not(:disabled):not(:focus),
+.qe-score:hover:not(:focus), .qe-optText:hover:not(:focus),
+.qe-form input[type=text]:hover:not(:disabled):not(:focus), .qe-form textarea:hover:not(:disabled):not(:focus), .qe-form select:hover:not(:disabled):not(:focus),
+.qe-line input:hover:not(:focus), .qe-line select:hover:not(:focus),
+.es-form input:hover:not(:disabled):not(:focus),
+.ag-grade input:hover:not(:focus),
+.qe-rmode input[type=number]:hover:not(:focus),
+.cm-ch .cm-name:hover:not(:focus),
+.rs-bm-note input:hover:not(:focus) {
+    border-color: #9aa5b1;
+}
+.modal-box input:focus, .modal-box input[type="search"]:focus, .modal-box textarea:focus, .modal-box select:focus,
+.auth-field input:focus,
+.qe-score:focus, .qe-optText:focus,
+.qe-form input[type=text]:focus, .qe-form textarea:focus, .qe-form select:focus,
+.qe-line input:focus, .qe-line select:focus,
+.es-form input:focus,
+.ag-grade input:focus,
+.qe-rmode input[type=number]:focus,
+.cm-ch .cm-name:focus,
+.rs-bm-note input:focus {
+    outline: none;
+    border-color: #2b7de0;
+    box-shadow: 0 0 0 3px rgba(43, 125, 224, 0.2);
+}
