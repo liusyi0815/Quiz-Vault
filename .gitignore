@@ -12,6 +12,7 @@
 *.log
 
 # 編輯器 / 系統
+.claude/
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
