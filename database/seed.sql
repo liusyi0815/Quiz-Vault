@@ -1121,3 +1121,28 @@ INSERT INTO bookmarks (user_id, question_id, note, created_at) VALUES
   (8, 8, '記得看解析', '2026-10-01 20:00:00'),
   (8, 10, '容易搞混', '2026-10-01 20:00:00');
 
+
+-- ------------------------------------------------------------
+-- 15. 課程等級經驗值（xp）：依上面的作答成績回填，讓全新安裝也立即有等級
+--     公式與 App\Services\LevelService 一致：
+--     每份考卷 = ROUND(最佳分/考卷總分*100) + (最佳分 >= 及格分 ? 50 : 0)，各考卷加總
+-- ------------------------------------------------------------
+UPDATE course_enrollments ce
+JOIN (
+    SELECT be.user_id, e.course_id,
+           CAST(ROUND(SUM(
+               ROUND(LEAST(1.0, GREATEST(0.0, be.best / tot.total)) * 100)
+               + IF(be.best >= e.pass_score, 50, 0)
+           )) AS UNSIGNED) AS xp
+    FROM (
+        SELECT a.user_id, a.exam_id, MAX(a.total_score) AS best
+        FROM exam_attempts a
+        WHERE a.status IN ('submitted', 'graded') AND a.total_score IS NOT NULL
+        GROUP BY a.user_id, a.exam_id
+    ) be
+    JOIN exams e ON e.exam_id = be.exam_id
+    JOIN (SELECT exam_id, SUM(score) AS total FROM exam_questions GROUP BY exam_id) tot
+      ON tot.exam_id = be.exam_id AND tot.total > 0
+    GROUP BY be.user_id, e.course_id
+) agg ON agg.user_id = ce.user_id AND agg.course_id = ce.course_id
+SET ce.xp = agg.xp;

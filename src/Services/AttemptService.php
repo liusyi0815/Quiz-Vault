@@ -26,7 +26,24 @@ final class AttemptService
         private readonly AttemptRepository $attempts = new AttemptRepository(),
         private readonly ExamRepository $exams = new ExamRepository(),
         private readonly EnrollmentRepository $enrollments = new EnrollmentRepository(),
+        private readonly LevelService $level = new LevelService(),
     ) {
+    }
+
+    /**
+     * 成績確定後，重算這位學生在這門課的等級 XP。
+     * 等級只是附加功能，重算失敗絕不可影響交卷/批改本身，所以吞掉任何例外。
+     */
+    private function recomputeLevel(int $attemptId): void
+    {
+        try {
+            $row = $this->attempts->find($attemptId);
+            if ($row !== null) {
+                $this->level->recompute((int) $row['user_id'], (int) $row['course_id']);
+            }
+        } catch (\Throwable) {
+            // 等級重算失敗不影響作答流程
+        }
     }
 
     private static function grace(): int
@@ -178,6 +195,7 @@ final class AttemptService
             $this->attempts->grade($attemptId, $now->format('Y-m-d H:i:s'));
         });
 
+        $this->recomputeLevel($attemptId);   // 交卷評分後更新等級
         return $this->submitPayload($attemptId);
     }
 
@@ -329,7 +347,7 @@ final class AttemptService
             return false;
         }
 
-        return (bool) Database::transaction(function () use ($attemptId): bool {
+        $finalized = (bool) Database::transaction(function () use ($attemptId): bool {
             $this->attempts->lock($attemptId);
             $fresh = $this->attempts->find($attemptId);
             if ($fresh === null || $fresh['status'] !== 'in_progress'
@@ -339,6 +357,11 @@ final class AttemptService
             $this->attempts->grade($attemptId, Dates::now()->format('Y-m-d H:i:s'));
             return true;
         });
+
+        if ($finalized) {
+            $this->recomputeLevel($attemptId);   // 逾時自動交卷後更新等級
+        }
+        return $finalized;
     }
 
     /** 排程用：結算所有已逾時的作答，回傳處理筆數 */

@@ -79,6 +79,7 @@ CREATE TABLE course_enrollments (
   course_id   INT UNSIGNED NOT NULL,
   user_id     INT UNSIGNED NOT NULL,
   enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  xp          INT UNSIGNED NOT NULL DEFAULT 0,   -- 這門課累積的經驗值；等級由 xp 推導（App\Services\LevelService）
   PRIMARY KEY (course_id, user_id),
   KEY ix_enroll_user (user_id),
   CONSTRAINT fk_enroll_course

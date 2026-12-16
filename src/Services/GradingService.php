@@ -15,6 +15,7 @@ final class GradingService
     public function __construct(
         private readonly AttemptRepository $attempts = new AttemptRepository(),
         private readonly AttemptService $attemptService = new AttemptService(),
+        private readonly LevelService $level = new LevelService(),
     ) {
     }
 
@@ -57,6 +58,11 @@ final class GradingService
         $fresh = $this->attempts->find($attemptId);
         $pending = $this->attempts->pendingCount($attemptId);
         $total = (float) $fresh['total_score'];
+
+        try {   // 人工評分改變總分後更新等級；重算失敗不影響評分本身
+            $this->level->recompute((int) $fresh['user_id'], (int) $fresh['course_id']);
+        } catch (\Throwable) {
+        }
 
         return [
             'question_id'            => $questionId,

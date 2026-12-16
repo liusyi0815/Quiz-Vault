@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Serializers;
 
 use App\Services\AccessPolicy;
+use App\Services\LevelService;
 use App\Support\Dates;
 
 final class CourseSerializer
@@ -11,7 +12,7 @@ final class CourseSerializer
     /** 列表用 */
     public static function item(array $row, array $viewer): array
     {
-        return [
+        $out = [
             'course_id'   => (int) $row['course_id'],
             'name'        => $row['name'],
             'description' => $row['description'],
@@ -20,6 +21,11 @@ final class CourseSerializer
             'enrolled'    => (bool) ($row['enrolled'] ?? false),   // 只有學生會是 true
             'can_manage'  => AccessPolicy::canManageCourse($viewer, $row),
         ];
+        // 已修這門課的學生：附上自己的等級與進度（my_xp 只在學生的「我的課程」列表才有值）
+        if (array_key_exists('my_xp', $row) && $row['my_xp'] !== null) {
+            $out['level'] = LevelService::progress((int) $row['my_xp']);
+        }
+        return $out;
     }
 
     /** 詳情用：課程擁有者與管理員多看到修課人數、題目數、考卷數 */

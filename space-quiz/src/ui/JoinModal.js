@@ -1,9 +1,9 @@
 import { api, describeError } from "../api.js";
-import { esc, toast } from "./dom.js";
+import { esc, toast, confirmBox } from "./dom.js";
 
-/** 「加入課程」：搜尋課程名稱 → 按「加入」。後端是以課程 ID 加入，所以這裡列出可加入的課程讓學生挑。 */
+/** 「加入課程」：搜尋課程名稱 → 按「加入」。後端是以課程 ID 加入，所以這裡列出可加入的課程讓學生挑。已加入的課程可按「退選」。 */
 export class JoinModal {
-    /** @param {{ getJoinedIds: () => Set<number>, onJoined: (course) => void }} hooks */
+    /** @param {{ getJoinedIds: () => Set<number>, onJoined: (course) => void, onUnenrolled: (courseId: number) => void }} hooks */
     constructor(hooks) {
         this.hooks = hooks;
         document.body.insertAdjacentHTML(
@@ -31,8 +31,13 @@ export class JoinModal {
             timer = setTimeout(() => this.search(), 250);
         });
         this.results.addEventListener("click", (e) => {
-            const btn = e.target.closest("button[data-course-id]");
-            if (btn) this.join(Number(btn.dataset.courseId), btn);
+            const joinBtn = e.target.closest("button[data-course-id]");
+            if (joinBtn) {
+                this.join(Number(joinBtn.dataset.courseId), joinBtn);
+                return;
+            }
+            const leaveBtn = e.target.closest("button[data-leave-id]");
+            if (leaveBtn) this.leave(Number(leaveBtn.dataset.leaveId), leaveBtn.dataset.courseName, leaveBtn);
         });
     }
 
@@ -59,7 +64,9 @@ export class JoinModal {
                           const done = joined.has(c.course_id) || c.enrolled;
                           return `<div class="join-row">
                               <div><strong>${esc(c.name)}</strong><small>授課老師：${esc(c.teacher.username)}</small></div>
-                              ${done ? `<span class="join-done">已加入</span>` : `<button type="button" data-course-id="${c.course_id}">加入</button>`}
+                              ${done
+                                  ? `<span class="join-actions"><span class="join-done">已加入</span><button type="button" class="join-leave" data-leave-id="${c.course_id}" data-course-name="${esc(c.name)}">退選</button></span>`
+                                  : `<button type="button" data-course-id="${c.course_id}">加入</button>`}
                           </div>`;
                       })
                       .join("")
@@ -86,6 +93,21 @@ export class JoinModal {
                 toast(describeError(err), "error");
                 btn.disabled = false;
             }
+        }
+    }
+
+    async leave(courseId, name, btn) {
+        const label = name || "這門課";
+        if (!(await confirmBox(`確定要退選【${label}】嗎？退選後這門課的星球會從宇宙中移除；你先前的作答與成績仍會保留，之後也可以再加入。`, { title: "退選課程", okText: "退選", danger: true }))) return;
+        btn.disabled = true;
+        try {
+            await api.unenroll(courseId);
+            toast(`已退選【${label}】`, "success");
+            this.hooks.onUnenrolled?.(courseId);
+            this.search(); // 重新整理清單：按鈕變回「加入」
+        } catch (err) {
+            toast(describeError(err), "error");
+            btn.disabled = false;
         }
     }
 }

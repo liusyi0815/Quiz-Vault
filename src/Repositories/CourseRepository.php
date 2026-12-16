@@ -59,11 +59,12 @@ final class CourseRepository
         // $limit / $offset 由 Page 保證是整數，直接放進 SQL 是安全的
         $stmt = $pdo->prepare(
             self::SELECT . ',
-                    (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.course_id AND e.user_id = :viewer) AS enrolled
+                    (SELECT COUNT(*) FROM course_enrollments e WHERE e.course_id = c.course_id AND e.user_id = :viewer) AS enrolled,
+                    (SELECT e.xp FROM course_enrollments e WHERE e.course_id = c.course_id AND e.user_id = :viewer2) AS my_xp
              FROM courses c JOIN users u ON u.user_id = c.teacher_id' . $whereSql . '
              ORDER BY c.course_id DESC LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset
         );
-        $stmt->execute($params + ['viewer' => $viewer['user_id']]);
+        $stmt->execute($params + ['viewer' => $viewer['user_id'], 'viewer2' => $viewer['user_id']]);
 
         return [$stmt->fetchAll(), $total];
     }

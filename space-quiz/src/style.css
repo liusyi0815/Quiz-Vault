@@ -465,6 +465,32 @@ code {
     font-weight: bold;
 }
 
+/* 等級經驗值進度條 */
+.hud-xp {
+    margin: 2px 0 8px;
+}
+.hud-xp-track {
+    height: 7px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.18);
+    overflow: hidden;
+}
+.hud-xp-track > i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #00f6ff, #f9f452);
+    transition: width 0.4s ease;
+}
+.hud-xp-text {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #cfd3da !important;
+    font-weight: normal !important;
+}
+
 canvas {
   position: fixed;
   top: 0;

@@ -36,6 +36,7 @@ export class MainScene {
         this.joinModal = new JoinModal({
             getJoinedIds: () => new Set(this.planets.map((p) => p.mesh.userData.course.course_id)),
             onJoined: (course) => this.addCoursePlanet(course),
+            onUnenrolled: (courseId) => this.removeCoursePlanet(courseId),
         });
         this.profileModal = new ProfileModal({
             getCourses: () => this.planets.map((p) => p.name),
@@ -144,21 +145,21 @@ export class MainScene {
         this.updateCharacter();
     }
 
-    /** 這門課的 HUD 數字，全部由考卷列表算出來 */
-    summarize(exams) {
+    /** 這門課的 HUD 數字：等級由後端算好（course.level），可考數與平均分由考卷列表算 */
+    summarize(course, exams) {
         const startable = exams.filter((e) => e.my_attempts.can_start || e.my_attempts.in_progress_attempt_id).length;
         const scored = exams.filter((e) => e.my_attempts.best_score !== null);
-        const passed = scored.filter((e) => e.my_attempts.best_score >= e.pass_score).length;
         const avg = scored.length ? Math.round(scored.reduce((sum, e) => sum + e.my_attempts.best_score, 0) / scored.length) : null;
-        // 後端沒有「等級」這個概念：這裡暫時用「通過的考卷數 + 1」當等級，之後想改成別的算法只要改這一行
-        return { level: `Lv. ${1 + passed}`, exams: startable, avgScore: avg };
+        // 等級與 XP 進度一律以後端為準；剛載入還沒拿到時退回 Lv.1
+        const lv = course?.level ?? { level: 1, xp: 0, xp_into_level: 0, xp_for_next: 100, progress_pct: 0 };
+        return { level: `Lv. ${lv.level}`, progress: lv, exams: startable, avgScore: avg };
     }
 
     createCoursePlanet(course, exams, index) {
         const texture = MainScene.TEXTURES[course.course_id % MainScene.TEXTURES.length];
         const planet = new Planet(course.name, 0xffffff, index * 12, 3, texture);
         planet.mesh.userData.course = { course_id: course.course_id, name: course.name };
-        planet.mesh.userData.details = this.summarize(exams);
+        planet.mesh.userData.details = this.summarize(course, exams);
         this.scene.add(planet.mesh);
         this.planets.push(planet);
         return planet;
@@ -177,6 +178,27 @@ export class MainScene {
         slidePlanets(this.planets, this.currentIndex);
         this.updateHUD();
         setTimeout(() => this.updateCharacter(), 1000);
+    }
+
+    /** 退選一門課：移除對應星球、釋放 3D 資源、修正目前索引並重新排列 */
+    removeCoursePlanet(courseId) {
+        const idx = this.planets.findIndex((p) => p.mesh.userData.course.course_id === courseId);
+        if (idx === -1) return;
+        const [planet] = this.planets.splice(idx, 1);
+        this.scene.remove(planet.mesh);
+        planet.mesh.geometry?.dispose();
+        const mat = planet.mesh.material;
+        if (mat) {
+            mat.map?.dispose?.();
+            mat.dispose();
+        }
+        // 目前索引若超出範圍（例如退掉最後一顆），夾回有效範圍
+        if (this.currentIndex >= this.planets.length) {
+            this.currentIndex = Math.max(0, this.planets.length - 1);
+        }
+        if (this.planets.length) slidePlanets(this.planets, this.currentIndex);
+        this.updateHUD();
+        this.updateCharacter();
     }
 
     /** 作答或交卷之後，重新計算這門課的 HUD */
@@ -340,6 +362,10 @@ export class MainScene {
             <div id="subjectHUD" class="subject-hud">
                 <h2 id="hudTitle">載入中...</h2>
                 <p>目前等級：<span id="hudLevel">-</span></p>
+                <div class="hud-xp">
+                    <div class="hud-xp-track"><i id="hudXpFill"></i></div>
+                    <span id="hudXpText" class="hud-xp-text"></span>
+                </div>
                 <p>可考測驗：<span id="hudExams">-</span> 份</p>
                 <p>平均分數：<span id="hudScore">-</span> 分</p>
             </div>
@@ -351,11 +377,15 @@ export class MainScene {
     // 更新 HUD 顯示內容
     updateHUD() {
         const currentPlanet = this.planets[this.currentIndex];
+        const fill = document.getElementById('hudXpFill');
+        const xpText = document.getElementById('hudXpText');
         if (!currentPlanet) {
             document.getElementById('hudTitle').innerText = '還沒有加入任何課程';
             document.getElementById('hudLevel').innerText = '-';
             document.getElementById('hudExams').innerText = '-';
             document.getElementById('hudScore').innerText = '-';
+            if (fill) fill.style.width = '0%';
+            if (xpText) xpText.innerText = '';
             return;
         }
         const details = currentPlanet.mesh.userData.details;
@@ -364,6 +394,12 @@ export class MainScene {
         document.getElementById('hudLevel').innerText = details.level;
         document.getElementById('hudExams').innerText = details.exams;
         document.getElementById('hudScore').innerText = details.avgScore ?? '-';
+
+        const p = details.progress;
+        if (fill && xpText && p) {
+            fill.style.width = `${p.progress_pct}%`;
+            xpText.innerText = `距下一級 ${Math.max(0, p.xp_for_next - p.xp_into_level)} XP（${p.xp_into_level}/${p.xp_for_next}）`;
+        }
     }
 
     bindEvents() {

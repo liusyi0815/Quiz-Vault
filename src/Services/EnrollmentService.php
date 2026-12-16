@@ -15,6 +15,7 @@ final class EnrollmentService
     public function __construct(
         private readonly CourseRepository $courses = new CourseRepository(),
         private readonly EnrollmentRepository $enrollments = new EnrollmentRepository(),
+        private readonly LevelService $level = new LevelService(),
     ) {
     }
 
@@ -32,8 +33,18 @@ final class EnrollmentService
             throw $e;
         }
 
+        // 重新加入時，依這門課過往的作答成績還原等級（退選不會刪成績）
+        try {
+            $this->level->recompute((int) $user['user_id'], $courseId);
+        } catch (\Throwable) {
+        }
+
         $row = $this->enrollments->find($courseId, (int) $user['user_id']);
-        return ['course_id' => $courseId, 'enrolled_at' => Dates::iso($row['enrolled_at'])];
+        return [
+            'course_id'   => $courseId,
+            'enrolled_at' => Dates::iso($row['enrolled_at']),
+            'level'       => LevelService::progress((int) $row['xp']),
+        ];
     }
 
     /** 退選只刪除修課紀錄，不會刪除過往的作答與成績 */
@@ -58,6 +69,7 @@ final class EnrollmentService
             'username'    => $r['username'],
             'email'       => $r['email'],
             'enrolled_at' => Dates::iso($r['enrolled_at']),
+            'level'       => LevelService::progress((int) $r['xp']),   // 老師/管理員看得到每位學生的等級
         ], $rows);
 
         return [$items, $page->meta($total)];
