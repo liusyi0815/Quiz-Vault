@@ -2,9 +2,9 @@
 
 「資料庫與網頁設計」課程專題。老師建立題庫與考卷，學生線上限時作答，交卷後自動批改，並提供成績查詢、統計報表與錯題本。
 
-**技術**：PHP 8.2 + MySQL 8.0 + HTML / CSS / JavaScript（REST API，前後端分離）
+**技術**：PHP 8.4（相容 8.2+）+ MySQL 8.0 / MariaDB + HTML / CSS / JavaScript（REST API，前後端分離）
 
-> 目前階段：**規劃書 + 資料庫 + 後端 M0～M6**。資料庫（`database/`）、後端骨架、帳號（F-01、F-02、F-22）、課程／修課／章節／題庫（F-03～F-06）、考卷與組卷與發佈（F-08～F-10）已完成並實測；作答與自動批改與成績與逾時處理（F-11、F-12、F-14、F-18）也已完成；簡答題評分、標籤、統計、收藏與錯題本、使用者管理（F-07、F-13、F-15、F-16、F-17）也已完成。**M6**（老師申請與審核、管理操作紀錄、全站數據，F-23～F-26）也已完成，含管理員後台畫面 `/admin`（前端專案 `space-quiz`）。規劃文件放在 [`docs/`](docs/)。
+> 進度：功能 F-01～F-29 皆已完成並實測，含管理員後台 `/admin` 與三維前端 `space-quiz`。規劃文件見 [`docs/`](docs/)。
 
 ## 規劃書
 
@@ -26,7 +26,7 @@
 3. 03 裡的 request / response 範例就是前後端的契約，前端可以直接照這個 mock。
 4. 實作時發現規劃與現實不合，**直接修改文件**，並在 commit message 說明原因。
 
-## 預計的專案結構
+## 專案結構
 
 完整說明見 [05 §2](docs/05-architecture.md#2-專案結構)。
 
@@ -60,7 +60,7 @@ quiz-system/
 1. 啟動 XAMPP 的 **Apache** 與 **MySQL**（其實是 MariaDB）。
 2. 開啟 <http://localhost/phpmyadmin>，依序匯入 `database/schema.sql`、`database/seed.sql`。**匯入 seed 前先點左邊的 `quiz_system`**。步驟見 [`database/README.md`](database/README.md)。
 3. 複製 `.env.example` 為 `.env`。XAMPP 剛裝好時 `root` 沒有密碼，預設值可以直接用；之後建議改用 `database/create_user.sql` 建立的 `quiz_app`。
-4. 確認 PHP 在終端機可用：`php -v` 要顯示 8.2 以上。若找不到指令，用 `C:\xampp\php\php.exe`，或把 `C:\xampp\php` 加進 Windows 的 PATH。
+4. 確認 PHP 在終端機可用：`php -v` 要顯示 8.2 以上（本專案已在 8.4 實測）。若找不到指令，用完整路徑或把 PHP 目錄加進 Windows 的 PATH。
 5. 在專案根目錄啟動開發伺服器（VS Code：`Ctrl+Shift+B` 執行 **Dev Server**）：
 
    ```bat
@@ -208,9 +208,9 @@ quiz-system/
 2. 在 VS Code 選「Run and Debug」→ **PHP: Listen for Xdebug**。
 3. 在 Controller / Service 下中斷點，從瀏覽器或 REST Client 送請求即可停下。
 
-## 本機環境（預計）
+## 本機環境
 
-- PHP 8.2+、MySQL 8.0.16+ 或 MariaDB 10.4+、Apache（**XAMPP 即可**）
+- PHP 8.2+（已在 8.4 實測）、MySQL 8.0.16+ 或 MariaDB 10.4+、Apache（**XAMPP 即可**）
 - Docker Compose 目前尚未實作，見 [05 §9.2](docs/05-architecture.md)
 
 ## 組員

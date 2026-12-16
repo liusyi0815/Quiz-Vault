@@ -43,7 +43,7 @@ npm run build          # 產生 dist/
 | 老師：考試結果（書本）、班級均分 | `GET /exams/{id}/attempts`、`GET /exams/{id}/stats` |
 | 被要求先改密碼 | `PUT /me/password` |
 | 星球（一門課一顆） | `GET /courses?mine=1` |
-| HUD（可考測驗、平均分數、等級） | `GET /exams`（用考卷與自己的作答摘要算出來） |
+| HUD（可考測驗、平均分數、等級） | 等級來自 `GET /courses?mine=1`（後端回傳）；可考數與平均分由 `GET /exams` 的作答摘要算出 |
 | 左上角「加入課程」 | `GET /courses?q=`、`POST /courses/{id}/enrollment` |
 | 小人（個人檔案） | `PATCH /me`、`PUT /me/password`、`POST /auth/logout` |
 | 鉛筆（考試清單） | `GET /exams?course_id=` |
@@ -54,7 +54,7 @@ npm run build          # 產生 dist/
 
 1. **「課程代碼」改成搜尋課程名稱**：後端是用課程 ID 加入，沒有「代碼」這個欄位。
 2. **「學號」欄位改成 Email**：後端沒有學號，Email 是登入帳號。
-3. **「等級」是前端暫時算的**：`Lv. = 1 + 已及格的考卷數`（`MainScene.summarize()` 裡一行），後端沒有這個概念。
+3. **「等級」由後端計算並儲存**：每門課累積經驗值 `course_enrollments.xp`，等級由 `App\Services\LevelService` 推導，成績確定時（交卷、逾時結算、人工評分）自動重算；學生課程列表與老師修課名單都會回傳等級與進度。前端只負責顯示。
 4. **登入流程是「選身分 → 登入」**：選學生或老師後登入；帳號身分和所選不同會被擋下並提示「重新選擇身分」；管理員請走 `/admin`。
    已有登入狀態時（重新整理）會直接進入對應的場景。老師申請送出後要等管理員審核；被退回時，登入會看到退回原因。
    設計稿的「學號」「邀請碼」後端沒有對應欄位，已拿掉；老師的「任教學校」會寫進申請說明。審核結果不會寄 Email，請用同組帳號登入查看。

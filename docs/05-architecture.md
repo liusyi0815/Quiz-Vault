@@ -4,7 +4,7 @@
 
 | 項目 | 選用 | 理由 |
 | --- | --- | --- |
-| 後端語言 | PHP 8.2 以上（`declare(strict_types=1)`） | 課程指定；8.x 有型別、`match`、具名參數 |
+| 後端語言 | PHP 8.2 以上（`declare(strict_types=1)`；已在 8.4 實測） | 課程指定；8.x 有型別、`match`、具名參數 |
 | 資料庫 | **XAMPP 內建 MariaDB 10.4+**，或 MySQL 8.0.16+ | `CHECK` 需實際生效（MariaDB 10.2.1+ / MySQL 8.0.16+）；相容性見 [02 §3.8](02-database.md#38-xamppmariadb與-mysql-8-的相容性) |
 | DB 存取 | PDO（`pdo_mysql`） + Prepared Statement | 防 SQL Injection；不使用 ORM，SQL 清楚可展示 |
 | Web Server | 開發：PHP 內建伺服器 `php -S localhost:8000 -t public public/router.php`；正式：Apache 2.4（`mod_rewrite`、`mod_headers`） | `router.php` 負責轉送 `/api/v1/*` 並替前端頁面加安全標頭；Apache 以 `.htaccess` 達成同樣效果 |

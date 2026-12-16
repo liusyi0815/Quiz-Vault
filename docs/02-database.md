@@ -32,7 +32,7 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | --- | --- |
 | `users` | `user_id` PK、`email` UNIQUE、`password_hash`、`role`、`is_active`、`must_change_password`、`approval_status`（approved／pending／rejected）、`application_note`、`applied_at` |
 | `courses` | `course_id` PK、`teacher_id` FK → users |
-| `course_enrollments` | `(course_id, user_id)` PK、`enrolled_at` |
+| `course_enrollments` | `(course_id, user_id)` PK、`enrolled_at`、`xp` |
 | `chapters` | `chapter_id` PK、`course_id` FK、`sort_order` |
 | `questions` | `question_id` PK、`chapter_id` FK、`creator_id` FK、`type`、`difficulty`、`explanation`、`is_active` |
 | `question_options` | `option_id` PK、`question_id` FK、`is_correct`、`sort_order` |
@@ -98,6 +98,7 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | `course_id` | INT UNSIGNED | 否 | — | PK、FK | 複合主鍵之一 → courses |
 | `user_id` | INT UNSIGNED | 否 | — | PK、FK | 複合主鍵之一 → users（學生） |
 | `enrolled_at` | DATETIME | 否 | CURRENT_TIMESTAMP | — | 加入時間 |
+| `xp` | INT UNSIGNED | 否 | 0 | — | 這門課累積的經驗值；等級由 xp 推導（`App\Services\LevelService`），成績確定時自動重算 |
 
 **4. `chapters`（章節）**
 

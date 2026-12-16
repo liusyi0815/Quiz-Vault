@@ -496,7 +496,7 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 }
 ```
 
-`enrolled` 只有學生可能是 `true`；`can_manage` 為 `true` 代表目前使用者是課程擁有者或管理員（前端據此顯示編輯按鈕）。
+`enrolled` 只有學生可能是 `true`；`can_manage` 為 `true` 代表目前使用者是課程擁有者或管理員（前端據此顯示編輯按鈕）。學生已修的課另帶 `level` 物件：`{ level, xp, xp_into_level, xp_for_next, progress_pct }`（課程等級與升級進度，由 `course_enrollments.xp` 推導）。
 
 `POST /courses`
 
@@ -517,7 +517,8 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 `POST /courses/1/enrollment`（學生，無 body）→ `201`
 
 ```json
-{ "data": { "course_id": 1, "enrolled_at": "2026-11-10T15:42:31+08:00" } }
+{ "data": { "course_id": 1, "enrolled_at": "2026-11-10T15:42:31+08:00",
+  "level": { "level": 1, "xp": 0, "xp_into_level": 0, "xp_for_next": 100, "progress_pct": 0 } } }
 ```
 
 重複加入 `409 ALREADY_ENROLLED`；退選 `DELETE /courses/1/enrollment` 回 `204`，沒修的課回 `403 NOT_ENROLLED`。退選只刪除修課紀錄，不影響過往作答。
@@ -526,7 +527,8 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 
 ```json
 {
-  "data": [ { "user_id": 5, "username": "王小明", "email": "s001@example.edu.tw", "enrolled_at": "2026-09-01T10:05:00+08:00" } ],
+  "data": [ { "user_id": 5, "username": "王小明", "email": "s001@example.edu.tw", "enrolled_at": "2026-09-01T10:05:00+08:00",
+             "level": { "level": 2, "xp": 150, "xp_into_level": 50, "xp_for_next": 200, "progress_pct": 25 } } ],
   "meta": { "page": 1, "per_page": 20, "total": 1 }
 }
 ```
