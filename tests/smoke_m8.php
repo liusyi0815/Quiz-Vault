@@ -83,7 +83,12 @@ check('被鎖的不存在帳號也回 429（與真實帳號行為一致），沒
 
 echo "\n── 同一 IP 的總量上限 ──\n";
 $reset();
-$pdo->exec("INSERT INTO rate_limits (bucket,key_hash,hits,window_start) VALUES ('login_ip', SHA2('127.0.0.1',256), 30, NOW())");
+// 先送一次真實失敗登入，讓伺服器以它「實際看到的來源 IP」建立 login_ip 計數
+//（localhost 在不同環境可能是 127.0.0.1 或 IPv6 的 ::1，不可硬編碼任一個），
+// 再把這筆補到門檻、只保留 IP 桶，確保後續 429 確實來自「同 IP 總量上限」。
+$login(new Client($base), 'smoke+someone@example.test', 'x');
+$pdo->exec("DELETE FROM rate_limits WHERE bucket <> 'login_ip'");
+$pdo->exec("UPDATE rate_limits SET hits = 30, window_start = NOW() WHERE bucket = 'login_ip'");
 $r = $login(new Client($base), 'smoke+someone@example.test', 'x');
 check('同 IP 15 分鐘 30 次失敗 → 429', $r[0] === 429, why($r));
 

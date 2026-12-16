@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "quiz-backend",
+      "runtimeExecutable": "C:\\php84\\php.exe",
+      "runtimeArgs": ["-S", "localhost:8000", "-t", "public", "public/router.php"],
+      "port": 8000
+    },
+    {
       "name": "space-quiz-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "space-quiz", "run", "dev"],
