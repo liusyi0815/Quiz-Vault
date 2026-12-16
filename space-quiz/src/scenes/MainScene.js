@@ -581,7 +581,7 @@ export class MainScene {
                 
                 if (targetIndex !== -1) {
                     if (targetIndex !== this.currentIndex) {
-                        console.log("只能進入正前方當前選中的星球考試！");
+                        this.goToPlanet(targetIndex);   // 點到非中心的星球 → 切換過去（等同按方向鍵）
                         return;
                     }
                     this.isAnimating = true;
@@ -617,6 +617,18 @@ export class MainScene {
         }
         slidePlanets(this.planets, this.currentIndex);
         this.updateHUD(); // <--- 切換星球時同步更新 HUD 資訊
+        setTimeout(() => {
+            this.updateCharacter();
+        }, 1000);
+    }
+
+    /** 直接切換到指定索引的星球（滑鼠點星球用） */
+    goToPlanet(index) {
+        if (this.isExamMode || this.isAnimating || !this.planets.length) return;
+        if (index < 0 || index >= this.planets.length || index === this.currentIndex) return;
+        this.currentIndex = index;
+        slidePlanets(this.planets, this.currentIndex);
+        this.updateHUD();
         setTimeout(() => {
             this.updateCharacter();
         }, 1000);

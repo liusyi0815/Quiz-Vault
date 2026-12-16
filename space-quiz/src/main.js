@@ -55,11 +55,28 @@ if (import.meta.env.DEV) window.__app = { mainScene, teacherScene, camera, get r
 window.addEventListener(
     "keydown",
     (event) => {
+        const sc = activeRole === "teacher" ? teacherScene : activeRole === "student" ? mainScene : null;
+
+        // Esc：先關掉最上層的彈窗；沒有彈窗時，若在星球表面就返回宇宙總覽。
+        //（確認框 confirmBox 有自己的 Esc 處理且會攔截，不會走到這裡。）
+        if (event.key === "Escape") {
+            const overlays = document.querySelectorAll(".modal-overlay.active, .quiz-modal-overlay.active");
+            if (overlays.length) {
+                overlays[overlays.length - 1].classList.remove("active");
+                event.preventDefault();
+                return;
+            }
+            if (sc && sc.isExamMode && !sc.isAnimating) {
+                sc.returnToGalaxy();
+                event.preventDefault();
+            }
+            return;
+        }
+
         // 在輸入框打字、或有視窗開著時，方向鍵不要切換星球
         if (event.target.closest("input, textarea, select")) return;
         if (document.querySelector(".modal-overlay.active, .quiz-modal-overlay.active, .auth-layer:not(.hidden)")) return;
 
-        const sc = activeRole === "teacher" ? teacherScene : activeRole === "student" ? mainScene : null;
         if (!sc) return;
         if (event.key === "ArrowRight") sc.nextPlanet();
         if (event.key === "ArrowLeft") sc.previousPlanet();

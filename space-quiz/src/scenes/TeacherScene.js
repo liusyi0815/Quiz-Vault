@@ -841,7 +841,10 @@ export class TeacherScene {
                 if (this.isAnimating || this.isExamMode) return;
                 const targetIndex = this.planets.findIndex(p => p.mesh === clicked || p.mesh.getObjectById(clicked.id));
                 if (targetIndex !== -1) {
-                    if (targetIndex !== this.currentIndex) return;
+                    if (targetIndex !== this.currentIndex) {
+                        this.goToPlanet(targetIndex);   // 點到非中心的星球 → 切換過去
+                        return;
+                    }
                     this.isAnimating = true;
                     const targetPlanet = this.planets[targetIndex];
                     if (targetPlanet) {
@@ -871,6 +874,18 @@ export class TeacherScene {
         if (this.currentIndex < 0) {
             this.currentIndex = this.planets.length - 1;
         }
+        slidePlanets(this.planets, this.currentIndex);
+        this.updateHUD();
+        setTimeout(() => {
+            this.updateCharacter();
+        }, 1000);
+    }
+
+    /** 直接切換到指定索引的星球（滑鼠點星球用） */
+    goToPlanet(index) {
+        if (this.isExamMode || this.isAnimating || this.planets.length === 0) return;
+        if (index < 0 || index >= this.planets.length || index === this.currentIndex) return;
+        this.currentIndex = index;
         slidePlanets(this.planets, this.currentIndex);
         this.updateHUD();
         setTimeout(() => {
