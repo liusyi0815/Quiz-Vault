@@ -9,6 +9,7 @@ use App\Core\Page;
 use App\Core\Validator;
 use App\Domain\AttemptRules;
 use App\Domain\ExamRules;
+use App\Domain\ShuffleOrder;
 use App\Repositories\AttemptRepository;
 use App\Repositories\EnrollmentRepository;
 use App\Repositories\ExamRepository;
@@ -273,9 +274,14 @@ final class AttemptService
         $detail = null;
         if ($revealed) {
             $answers = $this->attempts->answers($attemptId);
+            $options = $this->attempts->optionsFor(array_map(static fn (array $a): int => (int) $a['question_id'], $answers), true);
+            if ($isStudent) {                                                    // 學生看到作答時的順序；老師批改一律看原順序
+                $options = ShuffleOrder::options($attempt, $answers, $options);
+                $answers = ShuffleOrder::questions($attempt, $answers);
+            }
             $detail = AttemptSerializer::detail(
                 $answers,
-                $this->attempts->optionsFor(array_map(static fn (array $a): int => (int) $a['question_id'], $answers), true),
+                $options,
                 $this->attempts->chosenOptionIds($attemptId)
             );
         }
@@ -419,6 +425,8 @@ final class AttemptService
         $attempt = $this->attempts->find($attemptId) ?? throw AppException::notFound('找不到這次作答');
         $answers = $this->attempts->answers($attemptId);
         $options = $this->attempts->optionsFor(array_map(static fn (array $a): int => (int) $a['question_id'], $answers), false);
+        $options = ShuffleOrder::options($attempt, $answers, $options);
+        $answers = ShuffleOrder::questions($attempt, $answers);
 
         return AttemptSerializer::inProgress(
             $attempt, $this->deadlineOf($attempt), Dates::now(), $answers, $options, $this->attempts->chosenOptionIds($attemptId)

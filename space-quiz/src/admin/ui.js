@@ -13,7 +13,7 @@ export function brandHtml() {
 
 /** 側邊欄與數據卡上的小星球（用使用者端的星球貼圖） */
 export function orb(n) {
-    return `<span class="a-orb" style="background-image:url(/planet${n}.jpg)" aria-hidden="true"></span>`;
+    return `<span class="a-orb" style="background-image:url(/planet${n}.webp)" aria-hidden="true"></span>`;
 }
 
 /** 每個畫面最上面的標題列 */

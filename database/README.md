@@ -16,6 +16,7 @@
 | `migrations/002_m6_admin.sql` | 給已匯入 M5 以前 schema 的資料庫補上 `users.approval_status` 等欄位與 `teacher_reviews`、`audit_logs` 兩張表（M6）；重新匯入 `schema.sql` 也可。只能執行一次 |
 | `migrations/003_rate_limits.sql` | 補上 `rate_limits`（登入／註冊速率限制用的計數表）；`CREATE TABLE IF NOT EXISTS`，重複執行無害 |
 | `migrations/004_course_level_xp.sql` | 給舊資料庫補上 `course_enrollments.xp`（課程等級經驗值），並依現有成績回填；重新匯入 `schema.sql` 也可 |
+| `migrations/005_exam_shuffle.sql` | 給舊資料庫補上 `exams.shuffle_questions`、`exams.shuffle_options`（考卷亂序，F-31）；重新匯入 `schema.sql` 也可。只能執行一次 |
 | `create_user.sql` | 建立網站用的低權限帳號 `quiz_app`（建議） |
 
 設計說明見 [docs/02-database.md](../docs/02-database.md)。

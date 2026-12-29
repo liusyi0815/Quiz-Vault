@@ -14,6 +14,7 @@ use App\Core\Config;
 use App\Core\Validator;
 use App\Domain\ExamRules;
 use App\Domain\QuestionRules;
+use App\Domain\ShuffleOrder;
 use App\Support\AppException;
 use App\Support\Dates;
 
@@ -119,5 +120,24 @@ check('nullable：有給 null 會輸出 null；沒給就不出現',
     Validator::validate(['t' => null], ['t' => 'nullable|datetime']) === ['t' => null] && Validator::validate([], ['t' => 'nullable|datetime']) === []);
 check('in：不在清單內 → 錯誤', $err(['t' => 'x'], ['t' => 'in:a,b']) === ['t']);
 check('required：空白字串（trim 後）→ 錯誤', $err(['t' => '   '], ['t' => 'required|trim']) === ['t']);
+
+echo "\n[亂序] Domain\\ShuffleOrder\n";
+$qs = array_map(static fn (int $i): array => ['question_id' => $i, 'type' => $i === 10 ? 'truefalse' : 'single'], range(1, 10));
+$os = [];
+foreach (range(1, 10) as $i) {
+    $os[$i] = array_map(static fn (int $k): array => ['option_id' => $i * 10 + $k], range(1, 4));
+}
+$at = static fn (int $id, int $sq = 1, int $so = 1): array => ['attempt_id' => $id, 'shuffle_questions' => $sq, 'shuffle_options' => $so];
+$ids = static fn (array $rows): array => array_column($rows, 'question_id');
+check('兩個開關都關：題目與選項維持原順序', ShuffleOrder::questions($at(1, 0, 0), $qs) === $qs && ShuffleOrder::options($at(1, 0, 0), $qs, $os) === $os);
+check('同一次作答重算，順序完全相同', ShuffleOrder::questions($at(7), $qs) === ShuffleOrder::questions($at(7), $qs) && ShuffleOrder::options($at(7), $qs, $os) === ShuffleOrder::options($at(7), $qs, $os));
+$orders = array_unique(array_map(static fn (int $a): string => implode(',', $ids(ShuffleOrder::questions($at($a), $qs))), range(1, 20)));
+check('20 次作答得到許多不同的題目順序', count($orders) >= 18, (string) count($orders));
+$sorted = $ids(ShuffleOrder::questions($at(3), $qs));
+sort($sorted);
+check('亂序不會漏題或重複', $sorted === range(1, 10));
+check('是非題的選項不亂序', ShuffleOrder::options($at(3), $qs, $os)[10] === $os[10]);
+$first = array_count_values(array_map(static fn (int $a): int => ShuffleOrder::options($at($a), $qs, $os)[1][0]['option_id'], range(1, 400)));
+check('每個選項排第一的機會大致平均', count($first) === 4 && min($first) > 60 && max($first) < 140, json_encode($first));
 
 exit(summary());

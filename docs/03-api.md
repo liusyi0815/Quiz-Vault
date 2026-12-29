@@ -586,11 +586,12 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 {
   "course_id": 1, "title": "第一次小考", "duration_min": 30,
   "start_time": "2026-11-20T09:00:00+08:00", "end_time": "2026-11-27T23:59:00+08:00",
-  "pass_score": 60, "max_attempts": 2
+  "pass_score": 60, "max_attempts": 2,
+  "shuffle_questions": true, "shuffle_options": false
 }
 ```
 
-`start_time`、`end_time` 可不給（不限時段）；沒有時區的字串視為本地時間，UTC（`Z`）會轉成 `+08:00`。`pass_score` 預設 60、`max_attempts` 預設 1。
+`start_time`、`end_time` 可不給（不限時段）；沒有時區的字串視為本地時間，UTC（`Z`）會轉成 `+08:00`。`pass_score` 預設 60、`max_attempts` 預設 1、`shuffle_questions` 與 `shuffle_options` 預設 `false`。
 
 `201`（老師視角：多了 `creator_id`、`attempt_count` 與 `questions`）
 
@@ -604,6 +605,7 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
     "duration_min": 30,
     "start_time": "2026-11-20T09:00:00+08:00", "end_time": "2026-11-27T23:59:00+08:00",
     "pass_score": 60, "max_attempts": 2,
+    "shuffle_questions": true, "shuffle_options": false,
     "question_count": 0, "total_score": 0,
     "created_at": "2026-11-10T15:00:00+08:00",
     "creator_id": 2, "attempt_count": 0, "questions": []

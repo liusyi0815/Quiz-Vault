@@ -188,6 +188,7 @@
 .es-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #232323; flex: 1 1 140px; }
 .es-form input { padding: 8px 10px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; font-size: 14px; }
 .es-form input:disabled { background: #e3e6e9; color: #777; }
+.es-form > label { flex: none; }
 .es-row { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* 課程設定 */
@@ -323,3 +324,22 @@
     border-color: #2b7de0;
     box-shadow: 0 0 0 3px rgba(43, 125, 224, 0.2);
 }
+
+/* 作答：自動儲存狀態 */
+.quiz-head h3 { flex: 1; min-width: 0; }
+.quiz-save { flex: none; padding: 3px 10px; border-radius: 999px; background: rgba(38, 38, 38, .88); font-size: 13px; color: #e5e7eb; white-space: nowrap; }
+.quiz-save:empty { display: none; }
+.quiz-save[data-state="saved"] { color: #63ff7f; }
+.quiz-save[data-state="error"] { color: #ff8a95; font-weight: bold; }
+
+/* 老師：題庫、亂序設定、成績匯出 */
+.back-btn.bank-btn { left: auto; right: 25px; }
+.qe-actions button[hidden] { display: none; }
+.qe-jump { margin-bottom: 10px; }
+.qe-jump .exam-item-btn { width: auto; }
+.qe-row.qe-off { opacity: .7; }
+.es-checks { margin: 0; padding: 10px 12px; border: 1px solid #c3ccd6; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.es-checks legend { padding: 0 4px; font-size: 13px; color: #232323; }
+.es-form .es-checks label { flex: none; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; }
+.grade-export { align-items: center; margin-bottom: 12px; }
+.grade-export .exam-item-btn { width: auto; }

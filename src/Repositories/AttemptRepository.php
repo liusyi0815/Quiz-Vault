@@ -47,6 +47,7 @@ final class AttemptRepository
         $stmt = Database::connection()->prepare(
             'SELECT ea.attempt_id, ea.exam_id, ea.user_id, ea.attempt_no, ea.started_at, ea.submitted_at, ea.total_score, ea.status,
                     e.title, e.duration_min, e.start_time, e.end_time, e.status AS exam_status, e.pass_score, e.max_attempts,
+                    e.shuffle_questions, e.shuffle_options,
                     e.course_id, c.teacher_id, c.name AS course_name
              FROM exam_attempts ea JOIN exams e ON e.exam_id = ea.exam_id JOIN courses c ON c.course_id = e.course_id
              WHERE ea.attempt_id = :id'

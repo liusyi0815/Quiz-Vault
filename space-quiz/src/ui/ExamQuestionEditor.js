@@ -1,8 +1,11 @@
 import { api, describeError } from "../api.js";
 import { confirmBox, esc, toast } from "./dom.js";
+import { downloadBlob } from "./csvExport.js";
 import { parseCsv, readCsvFile, templateBlob, toQuestions } from "./csvImport.js";
 
 const TYPES = { single: "單選", multiple: "多選", truefalse: "是非", short: "簡答" };
+const DIFFS = { 1: "簡單", 2: "中等", 3: "困難" };
+const BANK_PAGE = 50;
 
 /**
  * 老師的「編輯考卷題目」視窗（只能改草稿）：
@@ -10,6 +13,9 @@ const TYPES = { single: "單選", multiple: "多選", truefalse: "是非", short
  *  2) 新增題目到題庫（並自動加入考卷）
  *  3) 從題庫挑題加入
  * 按「儲存題目」才會寫進後端（整份取代，PUT /exams/{id}/questions）。
+ *
+ * 同一個視窗也是獨立的「題庫」頁（F-32，openBank）：不屬於任何考卷，
+ * 只留下瀏覽、新增、修改、停用／恢復與 CSV 匯入，所有動作立刻生效。
  */
 export class ExamQuestionEditor {
     /** @param {{ onSaved?: (examId: number, count: number) => void }} hooks */
@@ -39,23 +45,40 @@ export class ExamQuestionEditor {
         this.root.classList.remove("active");
     }
 
-    async open(course, exam) {
+    /** 編輯某份考卷的題目 */
+    open(course, exam) {
+        return this.load(course, exam);
+    }
+
+    /** 獨立的題庫頁：不用先有考卷 */
+    openBank(course) {
+        return this.load(course, null);
+    }
+
+    get bankOnly() {
+        return this.exam === null;
+    }
+
+    async load(course, exam) {
         this.course = course;
         this.exam = exam;
-        this.bankType = "";
-        this.bankQ = "";
+        this.chosen = [];
+        this.resetFilters();
+        this.lastChapter = "";
         this.importOpen = false;
         this.pending = null;
         this.editing = null;
         this.randomOpen = false;
         this.bank = [];
         this.chapters = [];
-        document.getElementById("qeTitle").textContent = `【${exam.title}】編輯題目`;
+        document.getElementById("qeTitle").textContent = exam ? `【${exam.title}】編輯題目` : `【${course.name}】題庫`;
+        document.getElementById("qeClose").textContent = exam ? "關閉（不儲存）" : "關閉";
+        document.getElementById("qeSave").hidden = !exam;
         this.body.innerHTML = `<p class="qe-muted">載入中…</p>`;
         this.root.classList.add("active");
         try {
-            const [detail, chapters] = await Promise.all([api.examDetail(exam.id), api.chapters(course.course_id)]);
-            this.chosen = (detail.data.questions ?? []).map((q) => ({
+            const [detail, chapters] = await Promise.all([exam ? api.examDetail(exam.id) : null, api.chapters(course.course_id)]);
+            this.chosen = (detail?.data.questions ?? []).map((q) => ({
                 question_id: q.question_id, content: q.content, type: q.type, score: Number(q.score) || 10,
             }));
             this.chapters = chapters.data;
@@ -68,11 +91,43 @@ export class ExamQuestionEditor {
         this.render();
     }
 
+    resetFilters() {
+        this.bankType = "";
+        this.bankQ = "";
+        this.bankChapter = "";
+        this.bankDiff = "";
+        this.bankActive = "1";
+        this.bankPages = 1;
+    }
+
+    /** 重新讀取目前篩選條件下、已經展開的那幾頁 */
     async loadBank() {
-        const res = await api.questions({
-            course_id: this.course.course_id, is_active: 1, type: this.bankType || undefined, q: this.bankQ || undefined, per_page: 50,
-        });
-        this.bank = res.data;
+        const ticket = (this.bankTicket = (this.bankTicket ?? 0) + 1);
+        const query = {
+            course_id: this.course.course_id, is_active: this.bankActive, type: this.bankType, q: this.bankQ,
+            chapter_id: this.bankChapter, difficulty: this.bankDiff, per_page: BANK_PAGE,
+        };
+        const rows = new Map();
+        let total = 0;
+        for (let page = 1; page <= this.bankPages; page++) {
+            const res = await api.questions({ ...query, page });
+            for (const q of res.data) rows.set(q.question_id, q);
+            total = res.meta?.total ?? rows.size;
+            if (page * BANK_PAGE >= total) break;
+        }
+        if (ticket !== this.bankTicket) return;          // 篩選條件又改了，較舊的結果不要蓋掉新的
+        this.bank = [...rows.values()];
+        this.bankTotal = total;
+    }
+
+    /** 改了篩選條件：只重畫題庫清單，不動下面填到一半的表單 */
+    async refreshBank() {
+        try {
+            await this.loadBank();
+            this.renderBank();
+        } catch (e) {
+            toast(describeError(e), "error", 5000);
+        }
     }
 
     total() {
@@ -80,7 +135,6 @@ export class ExamQuestionEditor {
     }
 
     render() {
-        const chosenIds = new Set(this.chosen.map((q) => q.question_id));
         const rows = this.chosen.length
             ? this.chosen
                   .map(
@@ -94,14 +148,15 @@ export class ExamQuestionEditor {
                   )
                   .join("")
             : `<p class="qe-muted">這份考卷還沒有題目。從下面新增題目或挑題。</p>`;
-        const bankRows = this.bank.filter((q) => !chosenIds.has(q.question_id));
-        this.body.innerHTML = `
+        const no = this.bankOnly ? { bank: "①", form: "②", csv: "③" } : { bank: "③", form: "②", csv: "④" };
+        const examSec = `
             <section class="qe-sec">
                 <h4>① 這份考卷的題目（共 ${this.chosen.length} 題，總分 <span id="qeTotal">${this.total()}</span>）</h4>
                 ${rows}
-            </section>
+            </section>`;
+        const formSec = `
             <section class="qe-sec">
-                <h4 id="qeFormTitle">${this.editing ? `② 修改題目` : "② 新增題目"}</h4>
+                <h4 id="qeFormTitle">${no.form} ${this.editing ? "修改題目" : "新增題目"}</h4>
                 ${this.editing?.in_use ? `<p class="qe-note-warn">這題已經有人作答，或在已發佈的考卷裡，所以題型、題目內容與選項不能改（避免成績對不上）；難度、章節、解析、標籤還可以改。</p>` : ""}
                 <form id="qeForm" class="qe-form ${this.editing ? "qe-editing" : ""}" novalidate>
                     <div class="qe-line">
@@ -122,24 +177,29 @@ export class ExamQuestionEditor {
                     <datalist id="qeTagList">${(this.allTags ?? []).map((t) => `<option value="${esc(t.name)}"></option>`).join("")}</datalist>
                     <p id="qeFormErr" class="qe-error" role="alert"></p>
                     <div class="qe-line">
-                        <button type="submit" class="exam-item-btn" id="qeAdd">${this.editing ? "儲存修改" : "新增並加入考卷"}</button>
+                        <button type="submit" class="exam-item-btn" id="qeAdd">${this.editing ? "儲存修改" : this.bankOnly ? "新增到題庫" : "新增並加入考卷"}</button>
                         ${this.editing ? '<button type="button" class="btn-cancel qe-small" id="qeCancelEdit">取消修改</button>' : ""}
                     </div>
                 </form>
-            </section>
+            </section>`;
+        const opt = (list, current) => list.map(([v, t]) => `<option value="${v}" ${String(v) === current ? "selected" : ""}>${esc(t)}</option>`).join("");
+        const bankSec = `
             <section class="qe-sec">
-                <h4>③ 從題庫挑題</h4>
+                <h4>${no.bank} ${this.bankOnly ? "題庫題目" : "從題庫挑題"}</h4>
+                ${this.bankOnly ? `<div class="qe-line qe-jump">
+                    <button type="button" class="exam-item-btn" id="qeJumpNew">＋ 新增題目</button>
+                    <button type="button" class="exam-item-btn" id="qeJumpCsv">從 CSV 匯入</button>
+                </div>` : ""}
                 <div class="qe-line">
-                    <select id="qeBankType" aria-label="題型篩選"><option value="">全部題型</option>${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${this.bankType === k ? "selected" : ""}>${v}題</option>`).join("")}</select>
+                    <select id="qeBankChapter" aria-label="章節篩選"><option value="">全部章節</option>${opt(this.chapters.map((c) => [c.chapter_id, c.name]), this.bankChapter)}</select>
+                    <select id="qeBankType" aria-label="題型篩選"><option value="">全部題型</option>${opt(Object.entries(TYPES).map(([k, v]) => [k, `${v}題`]), this.bankType)}</select>
+                    <select id="qeBankDiff" aria-label="難度篩選"><option value="">全部難度</option>${opt(Object.entries(DIFFS), this.bankDiff)}</select>
+                    ${this.bankOnly ? `<select id="qeBankActive" aria-label="狀態篩選">${opt([["1", "使用中"], ["0", "已停用"], ["", "全部狀態"]], this.bankActive)}</select>` : ""}
                     <input id="qeBankQ" type="search" placeholder="搜尋題目文字" value="${esc(this.bankQ)}" />
                 </div>
-                ${bankRows.length ? `<button type="button" class="exam-item-btn qe-all" id="qePickAll">全部加入考卷（${bankRows.length} 題）</button>` : ""}
-                ${
-                    bankRows.length
-                        ? bankRows.map((q) => `<div class="qe-row"><span class="qe-type">${TYPES[q.type] ?? q.type}</span><span class="qe-text">${esc(q.content)}<small>　${esc(q.chapter?.name ?? "")}</small></span><button type="button" class="exam-item-btn" data-pick="${q.question_id}">加入</button><button type="button" class="exam-item-btn qe-small" data-edit="${q.question_id}">修改</button><button type="button" class="btn-cancel qe-small" data-off="${q.question_id}" title="停用後組卷不會再挑到這題">停用</button></div>`).join("")
-                        : `<p class="qe-muted">題庫裡沒有（更多）符合的題目。</p>`
-                }
-            </section>
+                <div id="qeBankList"></div>
+            </section>`;
+        const randomSec = `
             <section class="qe-sec">
                 <details id="qeRandom" ${this.randomOpen ? "open" : ""}>
                     <summary>③-2 隨機抽題（依章節、難度、標籤）</summary>
@@ -161,11 +221,12 @@ export class ExamQuestionEditor {
                     <p id="qeRErr" class="qe-error" role="alert"></p>
                     <button type="button" class="exam-item-btn" id="qeRandomGo">開始抽題</button>
                 </details>
-            </section>
+            </section>`;
+        const csvSec = `
             <section class="qe-sec">
                 <details id="qeImport" ${this.importOpen ? "open" : ""}>
-                    <summary>④ 從 CSV 檔匯入題目（一次很多題）</summary>
-                    <p class="qe-muted">用 Excel 填好存成 CSV（UTF-8 或一般的 CSV 都可以），匯入到題庫；匯入後在上面「③ 從題庫挑題」按「全部加入考卷」。</p>
+                    <summary>${no.csv} 從 CSV 檔匯入題目（一次很多題）</summary>
+                    <p class="qe-muted">用 Excel 填好存成 CSV（UTF-8 或一般的 CSV 都可以），匯入到題庫。${this.bankOnly ? "" : "匯入後在上面「③ 從題庫挑題」按「全部加入考卷」。"}</p>
                     <div class="qe-line">
                         <button type="button" class="exam-item-btn" id="qeTemplate">下載範本</button>
                         <input type="file" id="qeFile" accept=".csv,text/csv" />
@@ -173,9 +234,53 @@ export class ExamQuestionEditor {
                     <div id="qePreview"></div>
                 </details>
             </section>`;
-        this.bind(bankRows);
+        this.body.innerHTML = this.bankOnly ? bankSec + formSec + csvSec : examSec + formSec + bankSec + randomSec + csvSec;
+        this.bind();
+        this.renderBank();
         this.renderOptions();
         if (this.editing) this.fillForm(this.editing);
+    }
+
+    renderBank() {
+        const chosenIds = new Set(this.chosen.map((q) => q.question_id));
+        const list = this.bank.filter((q) => !chosenIds.has(q.question_id));
+        const row = (q) => {
+            const info = [q.chapter?.name, DIFFS[q.difficulty], ...(this.bankOnly ? (q.tags ?? []).map((t) => `#${t.name ?? t}`) : [])].filter(Boolean).join("・");
+            return `<div class="qe-row${q.is_active ? "" : " qe-off"}">
+                <span class="qe-type">${TYPES[q.type] ?? q.type}</span>
+                <span class="qe-text">${q.is_active ? "" : "（已停用）"}${esc(q.content)}<small>　${esc(info)}</small></span>
+                ${this.bankOnly ? "" : `<button type="button" class="exam-item-btn" data-pick="${q.question_id}">加入</button>`}
+                <button type="button" class="exam-item-btn qe-small" data-edit="${q.question_id}">修改</button>
+                ${q.is_active
+                    ? `<button type="button" class="btn-cancel qe-small" data-off="${q.question_id}" title="停用後組卷不會再挑到這題">停用</button>`
+                    : `<button type="button" class="exam-item-btn qe-small" data-on="${q.question_id}">恢復</button>`}
+            </div>`;
+        };
+        const rest = this.bankTotal - this.bank.length;
+        const box = document.getElementById("qeBankList");
+        box.innerHTML = `
+            ${this.bankOnly ? `<p class="qe-muted" id="qeBankCount">共 ${this.bankTotal} 題符合</p>` : ""}
+            ${!this.bankOnly && list.length ? `<button type="button" class="exam-item-btn qe-all" id="qePickAll">全部加入考卷（${list.length} 題）</button>` : ""}
+            ${list.map(row).join("") || `<p class="qe-muted">題庫裡沒有${this.bankOnly ? "" : "（更多）"}符合的題目。</p>`}
+            ${rest > 0 ? `<button type="button" class="exam-item-btn" id="qeMore">載入更多（還有 ${rest} 題）</button>` : ""}`;
+
+        const add = (q) => this.chosen.push({ question_id: q.question_id, content: q.content, type: q.type, score: 10 });
+        box.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => {
+            add(this.bank.find((x) => x.question_id === +b.dataset.pick));
+            this.render();
+        }));
+        box.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => this.startEdit(+b.dataset.edit)));
+        box.querySelectorAll("[data-off]").forEach((b) => (b.onclick = () => this.deactivate(+b.dataset.off)));
+        box.querySelectorAll("[data-on]").forEach((b) => (b.onclick = () => this.reactivate(+b.dataset.on)));
+        document.getElementById("qePickAll")?.addEventListener("click", () => {
+            list.forEach(add);
+            this.render();
+        });
+        document.getElementById("qeMore")?.addEventListener("click", (e) => {
+            e.target.disabled = true;
+            this.bankPages++;
+            this.refreshBank();
+        });
     }
 
     /** 把要修改的題目填進 ② 的表單 */
@@ -252,10 +357,18 @@ export class ExamQuestionEditor {
         if (!(await confirmBox(`要停用這題嗎？「${q?.content ?? ""}」\n停用後組卷不會再挑到它；已經考過的成績不受影響。`, { okText: "停用", danger: true }))) return;
         try {
             await api.deactivateQuestion(id);
-            if (this.editing?.question_id === id) this.editing = null;
-            await this.loadBank();
-            this.render();
+            await this.refreshBank();
             toast("已停用這題", "success");
+        } catch (e) {
+            toast(describeError(e), "error", 5000);
+        }
+    }
+
+    async reactivate(id) {
+        try {
+            await api.patchQuestion(id, { is_active: true });
+            await this.refreshBank();
+            toast("已恢復這題，組卷時可以再挑到它", "success");
         } catch (e) {
             toast(describeError(e), "error", 5000);
         }
@@ -287,7 +400,6 @@ export class ExamQuestionEditor {
 
     bind() {
         const $ = (id) => document.getElementById(id);
-        const chosenIds = new Set(this.chosen.map((q) => q.question_id));
         this.body.querySelectorAll(".qe-score").forEach((el) =>
             el.addEventListener("input", () => {
                 this.chosen[+el.dataset.i].score = Number(el.value) || 0;
@@ -295,47 +407,44 @@ export class ExamQuestionEditor {
             })
         );
         this.body.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { this.chosen.splice(+b.dataset.rm, 1); this.render(); }));
-        this.body.querySelectorAll("[data-pick]").forEach((b) =>
-            b.onclick = () => {
-                const q = this.bank.find((x) => x.question_id === +b.dataset.pick);
-                this.chosen.push({ question_id: q.question_id, content: q.content, type: q.type, score: 10 });
-                this.render();
-            }
-        );
         $("qeType").onchange = () => this.renderOptions();
         this.body.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => this.startEdit(+b.dataset.edit)));
-        this.body.querySelectorAll("[data-off]").forEach((b) => (b.onclick = () => this.deactivate(+b.dataset.off)));
         $("qeCancelEdit")?.addEventListener("click", () => { this.editing = null; this.render(); });
         $("qeChapter").onchange = (e) => ($("qeChapterNew").hidden = e.target.value !== "__new");
+        if (this.lastChapter && this.chapters.some((c) => String(c.chapter_id) === this.lastChapter)) $("qeChapter").value = this.lastChapter;
         if (!this.chapters.length) {
             $("qeChapter").value = "__new";
             $("qeChapterNew").hidden = false;
         }
-        $("qeBankType").onchange = async (e) => { this.bankType = e.target.value; await this.loadBank().catch(() => {}); this.render(); };
+        $("qeJumpNew")?.addEventListener("click", () => {
+            $("qeFormTitle").scrollIntoView({ block: "start", behavior: "smooth" });
+            $("qeContent").focus({ preventScroll: true });
+        });
+        $("qeJumpCsv")?.addEventListener("click", () => {
+            $("qeImport").open = true;
+            $("qeImport").scrollIntoView({ block: "start", behavior: "smooth" });
+        });
+        const filter = (id, key) => {
+            if ($(id)) $(id).onchange = (e) => { this[key] = e.target.value; this.bankPages = 1; this.refreshBank(); };
+        };
+        filter("qeBankType", "bankType");
+        filter("qeBankChapter", "bankChapter");
+        filter("qeBankDiff", "bankDiff");
+        filter("qeBankActive", "bankActive");
         let timer;
         $("qeBankQ").oninput = (e) => {
             this.bankQ = e.target.value.trim();
+            this.bankPages = 1;
             clearTimeout(timer);
-            timer = setTimeout(async () => { await this.loadBank().catch(() => {}); this.render(); $("qeBankQ").focus(); }, 350);
+            timer = setTimeout(() => this.refreshBank(), 350);
         };
         $("qeForm").onsubmit = (e) => { e.preventDefault(); this.addQuestion(); };
-        $("qePickAll")?.addEventListener("click", () => {
-            for (const q of this.bank.filter((x) => !chosenIds.has(x.question_id)))
-                this.chosen.push({ question_id: q.question_id, content: q.content, type: q.type, score: 10 });
-            this.render();
-        });
         $("qeImport").addEventListener("toggle", (e) => (this.importOpen = e.target.open));
-        $("qeRandom").addEventListener("toggle", (e) => (this.randomOpen = e.target.open));
-        $("qeRandomGo").onclick = () => this.randomDraw();
-        $("qeTemplate").onclick = () => {
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(templateBlob());
-            a.download = "題目匯入範本.csv";
-            document.body.append(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        };
+        if (!this.bankOnly) {
+            $("qeRandom").addEventListener("toggle", (e) => (this.randomOpen = e.target.open));
+            $("qeRandomGo").onclick = () => this.randomDraw();
+        }
+        $("qeTemplate").onclick = () => downloadBlob(templateBlob(), "題目匯入範本.csv");
         $("qeFile").onchange = (e) => e.target.files[0] && this.previewImport(e.target.files[0]);
     }
 
@@ -370,11 +479,10 @@ export class ExamQuestionEditor {
             this.pending = null;
             this.importOpen = false;
             this.chapters = (await api.chapters(this.course.course_id)).data;
-            this.bankType = "";
-            this.bankQ = "";
+            this.resetFilters();
             await this.loadBank();
             this.render();
-            toast(`已匯入 ${r.imported} 題到題庫。要放進這份考卷，請按「③ 全部加入考卷」，再「儲存題目」`, "success", 6000);
+            toast(`已匯入 ${r.imported} 題到題庫。${this.bankOnly ? "" : "要放進這份考卷，請按「③ 全部加入考卷」，再「儲存題目」"}`, "success", 6000);
         } catch (err) {
             btn.disabled = false;
             document.getElementById("qePreview").insertAdjacentHTML("beforeend", `<p class="qe-error">${esc(describeError(err))}</p>`);
@@ -415,6 +523,7 @@ export class ExamQuestionEditor {
                 this.chapters.push(ch);
                 chapterId = ch.chapter_id;
             }
+            this.lastChapter = String(chapterId);
             const tags = [...new Set($("qeTags").value.split(/[,，、;]/).map((t) => t.trim()).filter(Boolean))];
             const explain = $("qeExplain").value.trim();
             if (this.editing) {
@@ -434,10 +543,10 @@ export class ExamQuestionEditor {
             const body = { chapter_id: Number(chapterId), type, content, difficulty: Number($("qeDiff").value), options, tags };
             if (explain) body.explanation = explain;
             const q = (await api.createQuestion(body)).data;
-            this.chosen.push({ question_id: q.question_id, content, type, score: 10 });
+            if (!this.bankOnly) this.chosen.push({ question_id: q.question_id, content, type, score: 10 });
             await this.loadBank().catch(() => {});
             this.render();
-            toast("題目已建立並加入這份考卷（記得按「儲存題目」）", "success", 4000);
+            toast(this.bankOnly ? "題目已加入題庫" : "題目已建立並加入這份考卷（記得按「儲存題目」）", "success", 4000);
         } catch (e) {
             err(describeError(e));
         } finally {

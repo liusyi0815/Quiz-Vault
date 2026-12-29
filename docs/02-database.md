@@ -37,7 +37,7 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | `questions` | `question_id` PK、`chapter_id` FK、`creator_id` FK、`type`、`difficulty`、`explanation`、`is_active` |
 | `question_options` | `option_id` PK、`question_id` FK、`is_correct`、`sort_order` |
 | `tags` | `tag_id` PK、`name` UNIQUE |
-| `exams` | `exam_id` PK、`course_id` FK、`creator_id` FK、`duration_min`、`start_time`、`end_time`、`pass_score`、`max_attempts`、`status` |
+| `exams` | `exam_id` PK、`course_id` FK、`creator_id` FK、`duration_min`、`start_time`、`end_time`、`pass_score`、`max_attempts`、`shuffle_questions`、`shuffle_options`、`status` |
 | `exam_questions` | `(exam_id, question_id)` PK、`score`、`sort_order` |
 | `exam_attempts` | `attempt_id` PK、`(exam_id, user_id, attempt_no)` UNIQUE、`started_at`、`submitted_at`、`total_score`、`status` |
 | `teacher_reviews` | `review_id` PK、`user_id` FK（被審核的老師）、`admin_id` FK、`decision`、`reason_code`、`reason_note` |
@@ -160,6 +160,8 @@ MySQL 8.0.16+ 或 **XAMPP 內建的 MariaDB 10.4+**，資料庫名 `quiz_system`
 | `end_time` | DATETIME | 是 | — | — | 開放結束；NULL = 不限；有兩者時必須晚於 start_time |
 | `pass_score` | DECIMAL(6,2) | 否 | 60.00 | — | 及格分（≥ 0）；是否通過不存欄位，現場以 total_score 比較 |
 | `max_attempts` | INT UNSIGNED | 否 | 1 | — | 每人可作答次數上限（≥ 1） |
+| `shuffle_questions` | TINYINT(1) | 否 | 0 | — | 題目順序是否隨機（F-31） |
+| `shuffle_options` | TINYINT(1) | 否 | 0 | — | 選項順序是否隨機，是非題除外（F-31） |
 | `status` | ENUM('draft','published','closed') | 否 | 'draft' | — | draft 草稿／published 已發佈／closed 已關閉（「已結束」是讀取時由 end_time 推算，不存） |
 | `created_at` | DATETIME | 否 | CURRENT_TIMESTAMP | — | 建立時間 |
 

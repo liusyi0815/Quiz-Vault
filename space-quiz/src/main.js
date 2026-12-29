@@ -62,7 +62,10 @@ window.addEventListener(
         if (event.key === "Escape") {
             const overlays = document.querySelectorAll(".modal-overlay.active, .quiz-modal-overlay.active");
             if (overlays.length) {
-                overlays[overlays.length - 1].classList.remove("active");
+                const top = overlays[overlays.length - 1];
+                // 作答視窗要走「先離開」的流程（存好答案、停止計時），不能只是把畫面藏起來
+                if (top.id === "quizModal") document.getElementById("closeQuizBtn").click();
+                else top.classList.remove("active");
                 event.preventDefault();
                 return;
             }

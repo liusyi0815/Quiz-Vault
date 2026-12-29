@@ -13,6 +13,7 @@ import { AttemptGrader } from "../ui/AttemptGrader.js";
 import { ExamSettings } from "../ui/ExamSettings.js";
 import { CourseManager } from "../ui/CourseManager.js";
 import { CourseStats } from "../ui/CourseStats.js";
+import { exportGrades } from "../ui/gradeExport.js";
 
 export class TeacherScene {
     constructor(scene, camera) {
@@ -73,7 +74,7 @@ export class TeacherScene {
 
     async addCoursePlanetFromApi(course, focus = true) {
         await this.loadCourseData(course).catch(() => {});
-        const textures = ["/planet5.jpg", "/planet6.jpg", "/planet7.jpg", "/planet8.jpg"];
+        const textures = ["/planet5.webp", "/planet6.webp", "/planet7.webp", "/planet8.webp"];
         const idx = this.planets.length;
         const planet = new Planet(course.name, 0xffffff, idx * 12, 3, textures[idx % textures.length]);
         planet.mesh.userData.course = course;
@@ -120,10 +121,15 @@ export class TeacherScene {
     }
 
     createBackBtnDOM() {
-        const btnHTML = `<button id="teacherBackGalaxyBtn" class="back-btn">⬅ 返回宇宙總覽</button>`;
+        const btnHTML = `<button id="teacherBackGalaxyBtn" class="back-btn">⬅ 返回宇宙總覽</button>
+            <button id="teacherBankBtn" class="back-btn bank-btn">📚 題庫</button>`;
         document.body.insertAdjacentHTML("beforeend", btnHTML);
         document.getElementById("teacherBackGalaxyBtn").addEventListener("click", () => {
             this.returnToGalaxy();
+        });
+        document.getElementById("teacherBankBtn").addEventListener("click", () => {
+            const course = this.courseByName[this.currentExamPlanet?.name];
+            if (course) this.questionEditor.openBank(course);
         });
     }
 
@@ -192,7 +198,7 @@ export class TeacherScene {
     }
 
     createCreateCoursePlanet() {
-        this.createCoursePlanet = new Planet("創建課程", 0xffd700, 0, 2.0, "/join-planet-teacher.jpg");
+        this.createCoursePlanet = new Planet("創建課程", 0xffd700, 0, 2.0, "/join-planet-teacher.webp");
         this.createCoursePlanet.mesh.position.set(-20, 15, 0);
         this.createCoursePlanet.mesh.userData.type = "create_course_planet";
         this.scene.add(this.createCoursePlanet.mesh);
@@ -329,6 +335,7 @@ export class TeacherScene {
         const hudEl = document.getElementById("teacherSubjectHUD");
         if (hudEl) hudEl.style.display = "none";
         document.getElementById("teacherBackGalaxyBtn").classList.add("active");
+        document.getElementById("teacherBankBtn").classList.add("active");
 
         this.examGroup = new THREE.Group();
 
@@ -366,6 +373,7 @@ export class TeacherScene {
         }
 
         document.getElementById("teacherBackGalaxyBtn").classList.remove("active");
+        document.getElementById("teacherBankBtn").classList.remove("active");
         const hudEl = document.getElementById("teacherSubjectHUD");
         if (hudEl) hudEl.style.display = "block";
         this.updateHUD();
@@ -664,6 +672,10 @@ export class TeacherScene {
                 </div>
             </div>
             <button type="button" class="exam-item-btn" id="openCourseStatsBtn" style="width:auto;margin:4px 0 12px">看題目與章節分析（哪題最難、哪章最弱）</button>
+            ${exams.length ? `<div class="qe-line grade-export">
+                <select id="gradeExportExam" aria-label="要匯出的考卷"><option value="">全部考卷</option>${exams.map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
+                <button type="button" class="exam-item-btn" id="gradeExportBtn">匯出成績（CSV）</button>
+            </div>` : ""}
             <h4 style="color: #232323; margin-bottom: 10px; font-size: 16px;">學生作答明細（點一筆可查看、評分）：</h4>
             <div style="display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto;">
                 ${rowsHTML}
@@ -671,6 +683,15 @@ export class TeacherScene {
         `;
         document.getElementById("openCourseStatsBtn").onclick = () =>
             this.courseStats.open(this.courseByName[subjectName], this.teacherExamsBySubject[subjectName] || []);
+        document.getElementById("gradeExportBtn")?.addEventListener("click", (e) => withBusy(e.currentTarget, async () => {
+            const id = document.getElementById("gradeExportExam").value;
+            try {
+                const n = await exportGrades(this.courseByName[subjectName], id ? exams.filter((x) => String(x.id) === id) : exams);
+                toast(n ? `已匯出 ${n} 筆成績` : "還沒有學生作答，沒有成績可以匯出", n ? "success" : "info");
+            } catch (err) {
+                toast(describeError(err), "error", 5000);
+            }
+        }));
         container.querySelectorAll(".result-row").forEach((row) => {
             const go = () => this.grader.open(row.dataset.attempt, row.dataset.who);
             row.onclick = go;

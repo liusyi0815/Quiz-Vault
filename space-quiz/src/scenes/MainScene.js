@@ -125,7 +125,7 @@ export class MainScene {
 
     // ---------------------------------------------------------------- 課程 ⇄ 星球
 
-    static TEXTURES = ["/planet1.jpg", "/planet2.jpg", "/planet3.jpg", "/planet4.jpg"];
+    static TEXTURES = ["/planet1.webp", "/planet2.webp", "/planet3.webp", "/planet4.webp"];
 
     async loadCourses() {
         const [courses, exams] = await Promise.all([
@@ -216,7 +216,7 @@ export class MainScene {
 
     createJoinPlanet() {
         // 將加入課程星球移到左上角 (x: -30, y: 20, z: -5)
-        this.joinPlanet = new Planet("加入課程", 0x888888, 0, 2.0, "/join-planet.jpg");
+        this.joinPlanet = new Planet("加入課程", 0x888888, 0, 2.0, "/join-planet.webp");
         this.joinPlanet.mesh.position.set(-20, 15, 0);
         this.scene.add(this.joinPlanet.mesh);
     }

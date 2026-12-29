@@ -16,9 +16,11 @@ final class ExamInput
         'end_time'     => 'nullable|datetime',
         'pass_score'   => 'number|min:0|max:9999.99',
         'max_attempts' => 'int|min:1|max:100',
+        'shuffle_questions' => 'bool',
+        'shuffle_options'   => 'bool',
     ];
 
-    /** @return array{course_id:int,title:string,duration_min:int,start_time:?string,end_time:?string,pass_score:float,max_attempts:int} */
+    /** @return array{course_id:int,title:string,duration_min:int,start_time:?string,end_time:?string,pass_score:float,max_attempts:int,shuffle_questions:bool,shuffle_options:bool} */
     public static function create(array $in): array
     {
         $rules = self::SETTINGS;
@@ -34,6 +36,8 @@ final class ExamInput
             'end_time'     => $v['end_time'] ?? null,
             'pass_score'   => round($v['pass_score'] ?? 60.0, 2),
             'max_attempts' => $v['max_attempts'] ?? 1,
+            'shuffle_questions' => $v['shuffle_questions'] ?? false,
+            'shuffle_options'   => $v['shuffle_options'] ?? false,
         ];
         self::assertWindow($out['start_time'], $out['end_time']);
         return $out;
@@ -47,7 +51,7 @@ final class ExamInput
         }
         $v = Validator::validate($in, self::SETTINGS);
         if ($v === []) {
-            throw AppException::validation([['field' => 'title', 'reason' => '至少要提供 title、duration_min、start_time、end_time、pass_score、max_attempts 其中一項']]);
+            throw AppException::validation([['field' => 'title', 'reason' => '至少要提供 title、duration_min、start_time、end_time、pass_score、max_attempts、shuffle_questions、shuffle_options 其中一項']]);
         }
         if (isset($v['pass_score'])) {
             $v['pass_score'] = round($v['pass_score'], 2);
