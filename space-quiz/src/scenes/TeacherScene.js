@@ -3,11 +3,12 @@ import gsap from "gsap";
 import { Planet } from "../objects/Planet";
 import { Character } from "../objects/Character";
 import { slidePlanets } from "../animations/PlanetSlide";
-import { flyToPlanet } from "../animations/CameraFly";
+import { fitExamCamera, flyToPlanet, placeCornerPlanet } from "../animations/CameraFly";
 import { createFlag, createAttendanceBook, createRedPencil } from "../objects/ExamObjects";
 import { api, describeError } from "../api.js";
 import { confirmBox, esc, toast, withBusy } from "../ui/dom.js";
 import { ProfileModal } from "../ui/ProfileModal";
+import { SceneNav } from "../ui/SceneNav.js";
 import { ExamQuestionEditor } from "../ui/ExamQuestionEditor";
 import { AttemptGrader } from "../ui/AttemptGrader.js";
 import { ExamSettings } from "../ui/ExamSettings.js";
@@ -108,6 +109,17 @@ export class TeacherScene {
         this.createHoverTooltipDOM();
         this.createCreateCourseModalDOM();
         this.createTeacherInfoModalDOM();
+        this.nav = new SceneNav({
+            joinLabel: "創建課程",
+            onJoin: () => document.getElementById("createCourseModal").classList.add("active"),
+            onProfile: () => this.profileModal.open(this.user),
+            onPrev: () => this.previousPlanet(),
+            onNext: () => this.nextPlanet(),
+            tools: [
+                { label: "✏️ 考卷管理", onClick: () => this.currentExamPlanet && this.openExamEditor(this.currentExamPlanet.name) },
+                { label: "📋 考試結果", onClick: () => this.currentExamPlanet && this.openExamResultsList(this.currentExamPlanet.name) },
+            ],
+        });
         this.createSubjectHUDDOM();
         this.createBackBtnDOM();
         this.createExamEditorModalDOM();
@@ -199,7 +211,7 @@ export class TeacherScene {
 
     createCreateCoursePlanet() {
         this.createCoursePlanet = new Planet("創建課程", 0xffd700, 0, 2.0, "/join-planet-teacher.webp");
-        this.createCoursePlanet.mesh.position.set(-20, 15, 0);
+        placeCornerPlanet(this.createCoursePlanet.mesh, this.camera);   // 左上角，位置依畫面寬度調整
         this.createCoursePlanet.mesh.userData.type = "create_course_planet";
         this.scene.add(this.createCoursePlanet.mesh);
     }
@@ -242,9 +254,11 @@ export class TeacherScene {
         const hudHTML = `
             <div id="teacherSubjectHUD" class="subject-hud">
                 <h2 id="teacherHudTitle">載入中...</h2>
-                <p>目前等級：<span id="teacherHudLevel">-</span></p>
-                <p>已建考卷：<span id="teacherHudExams">-</span> 份</p>
-                <p>班級均分：<span id="teacherHudScore">-</span> 分</p>
+                <div class="hud-stats">
+                    <p>目前等級：<span id="teacherHudLevel">-</span></p>
+                    <p>已建考卷：<span id="teacherHudExams">-</span> 份</p>
+                    <p>班級均分：<span id="teacherHudScore">-</span> 分</p>
+                </div>
             </div>
         `;
         document.body.insertAdjacentHTML("beforeend", hudHTML);
@@ -252,8 +266,12 @@ export class TeacherScene {
     }
 
     updateHUD() {
+        this.nav.setCount(this.planets.length);
         const currentPlanet = this.planets[this.currentIndex];
-        if (!currentPlanet) return;
+        if (!currentPlanet) {
+            document.getElementById("teacherHudTitle").innerText = this.user ? "還沒有開設任何課程" : "載入中...";
+            return;
+        }
         const stats = this.getSubjectStats(currentPlanet.name);
         currentPlanet.mesh.userData.details.exams = stats.examsCount;
         currentPlanet.mesh.userData.details.avgScore = stats.avgScore;
@@ -336,6 +354,7 @@ export class TeacherScene {
         if (hudEl) hudEl.style.display = "none";
         document.getElementById("teacherBackGalaxyBtn").classList.add("active");
         document.getElementById("teacherBankBtn").classList.add("active");
+        this.nav.setMode("course");
 
         this.examGroup = new THREE.Group();
 
@@ -375,7 +394,8 @@ export class TeacherScene {
         document.getElementById("teacherBackGalaxyBtn").classList.remove("active");
         document.getElementById("teacherBankBtn").classList.remove("active");
         const hudEl = document.getElementById("teacherSubjectHUD");
-        if (hudEl) hudEl.style.display = "block";
+        if (hudEl) hudEl.style.display = "";
+        this.nav.setMode("galaxy");
         this.updateHUD();
 
         const currentPlanet = this.planets[this.currentIndex];
@@ -416,7 +436,7 @@ export class TeacherScene {
         if (document.getElementById("teacherExamEditorModal")) return;
         const modalHTML = `
             <div id="teacherExamEditorModal" class="quiz-modal-overlay">
-                <div class="result-box" style="width: 560px;">
+                <div class="result-box">
                     <h3 id="teacherExamEditorTitle">編輯考試列表</h3>
 
                     <div style="background: rgba(255,255,255,0.65); padding: 14px; border-radius: 10px; margin-bottom: 16px; color: #1a1a1a;">
@@ -428,7 +448,7 @@ export class TeacherScene {
                         </div>
                     </div>
 
-                    <div id="teacherExamListContainer" style="display: flex; flex-direction: column; gap: 10px; max-height: 280px; overflow-y: auto;"></div>
+                    <div id="teacherExamListContainer" class="exam-list"></div>
 
                     <div class="modal-actions" style="margin-top: 20px;">
                         <button type="button" class="btn-cancel" id="closeExamEditorBtn" style="width: 100%;">關閉視窗</button>
@@ -540,7 +560,7 @@ export class TeacherScene {
                     <div class="exam-item-title">${esc(exam.title)}</div>
                     <div class="exam-item-meta">${STATUS[exam.status] ?? exam.status} ｜ 題數：${exam.questionCount} 題 ｜ 限時：${esc(exam.time)}</div>
                 </div>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">${settingsBtn}${act}</div>
+                <div class="exam-item-acts">${settingsBtn}${act}</div>
             `;
             card.querySelectorAll("[data-act]").forEach((btn) =>
                 btn.addEventListener("click", async () => {
@@ -590,7 +610,7 @@ export class TeacherScene {
         if (document.getElementById("teacherExamResultsModal")) return;
         const modalHTML = `
             <div id="teacherExamResultsModal" class="quiz-modal-overlay">
-                <div class="result-box" style="width: 560px;">
+                <div class="result-box">
                     <h3 id="teacherResultsTitle">考試結果列表</h3>
                     <div id="teacherResultsContent"></div>
                     <div class="modal-actions" style="margin-top: 20px;">
@@ -671,13 +691,13 @@ export class TeacherScene {
                     <span style="color: #63ff7f;">${passCount} 份</span>
                 </div>
             </div>
-            <button type="button" class="exam-item-btn" id="openCourseStatsBtn" style="width:auto;margin:4px 0 12px">看題目與章節分析（哪題最難、哪章最弱）</button>
+            <button type="button" class="exam-item-btn" id="openCourseStatsBtn" style="width:auto;margin:4px 0 12px">📊 看統計圖表</button>
             ${exams.length ? `<div class="qe-line grade-export">
                 <select id="gradeExportExam" aria-label="要匯出的考卷"><option value="">全部考卷</option>${exams.map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
                 <button type="button" class="exam-item-btn" id="gradeExportBtn">匯出成績（CSV）</button>
             </div>` : ""}
             <h4 style="color: #232323; margin-bottom: 10px; font-size: 16px;">學生作答明細（點一筆可查看、評分）：</h4>
-            <div style="display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto;">
+            <div class="result-rows">
                 ${rowsHTML}
             </div>
         `;
@@ -702,6 +722,7 @@ export class TeacherScene {
 
     bindEvents() {
         window.addEventListener("mousemove", (event) => {
+            if (!window.matchMedia("(hover: hover)").matches) return;   // 觸控裝置沒有滑入效果，點完會一直亮著
             if (
                 document.querySelector(".modal-overlay.active") ||
                 document.querySelector(".quiz-modal-overlay.active") ||
@@ -809,6 +830,7 @@ export class TeacherScene {
 
         window.addEventListener("click", (event) => {
             if (this.isAnimating) return;
+            if (!(event.target instanceof HTMLCanvasElement)) return;   // 點到按鈕或面板，不要穿透到後面的星球
             if (event.target.closest(".modal-box") || event.target.closest(".quiz-box") || event.target.closest(".result-box")) return;
             if (document.querySelector(".modal-overlay.active") || document.querySelector(".quiz-modal-overlay.active")) return;
 
@@ -912,6 +934,12 @@ export class TeacherScene {
         setTimeout(() => {
             this.updateCharacter();
         }, 1000);
+    }
+
+    /** 視窗大小改變（手機轉向、縮放視窗）：重新安排角落的星球與鏡頭 */
+    onResize() {
+        placeCornerPlanet(this.createCoursePlanet.mesh, this.camera);
+        if (this.isExamMode && !this.isAnimating && this.currentExamPlanet) fitExamCamera(this.camera, this.currentExamPlanet.mesh);
     }
 
     update() {

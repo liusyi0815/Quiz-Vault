@@ -240,5 +240,8 @@ body.admin a.a-btn { color: var(--soft); }
     .a-field.inline { display: flex; margin-right: 0; }
     .a-field.inline input, .a-field.inline .a-select { width: 100%; }
     .a-row .t, .a-row .who { flex-basis: 100%; }
+    .a-filters { gap: 0 12px; }
+    .a-filters .a-field.inline { flex: 1 1 130px; min-width: 0; }
+    .a-stat { flex-basis: calc(50% - 7px); min-width: 210px; box-sizing: border-box; }
 }
 @media (prefers-reduced-motion: reduce) { .app-toast { transition: none; } }

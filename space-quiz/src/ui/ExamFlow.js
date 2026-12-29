@@ -1,4 +1,5 @@
 import { api, describeError } from "../api.js";
+import { trendLine } from "./charts.js";
 import { esc, formatDateTime, formatScore, toast, withBusy, confirmBox } from "./dom.js";
 
 const TYPE_LABEL = { single: "單選題", multiple: "多選題", truefalse: "是非題", short: "簡答題" };
@@ -27,7 +28,7 @@ export class ExamFlow {
             "beforeend",
             `
             <div id="examSelectModal" class="quiz-modal-overlay">
-                <div class="quiz-box" style="width: 480px;">
+                <div class="quiz-box quiz-list">
                     <h3 id="examSelectTitle">選擇考試場次</h3>
                     <div id="examListContainer" class="exam-list"></div>
                     <div class="modal-actions" style="margin-top: 20px;">
@@ -44,7 +45,7 @@ export class ExamFlow {
                         <span id="quizTimer" class="quiz-timer" aria-live="off">--:--</span>
                     </div>
                     <div id="quizContainer"></div>
-                    <div class="modal-actions" id="quizActions" style="margin-top: 20px;">
+                    <div class="modal-actions quiz-actions" id="quizActions" style="margin-top: 20px;">
                         <button class="btn-cancel" id="closeQuizBtn" type="button">先離開（可稍後繼續）</button>
                         <button class="btn-cancel" id="prevQuizBtn" type="button">上一題</button>
                         <button class="btn-confirm" id="nextQuizBtn" type="button">下一題</button>
@@ -462,12 +463,14 @@ export class ExamFlow {
         box.innerHTML = `<p class="rs-empty">載入中…</p>`;
         this.$("resultModal").classList.add("active");
         try {
-            const [att, wrong, chs, bms] = await Promise.all([
+            const [att, wrong, chs, bms, exams] = await Promise.all([
                 api.myAttempts({ course_id: course.course_id, per_page: 100 }),
                 api.wrongQuestions({ course_id: course.course_id, per_page: 50 }),
                 api.myChapterStats({ course_id: course.course_id }).catch(() => null),
                 api.bookmarks({ course_id: course.course_id, per_page: 100 }).catch(() => ({ data: [] })),
+                api.exams({ course_id: course.course_id, per_page: 100 }).catch(() => ({ data: [] })),
             ]);
+            this.examTotals = new Map(exams.data.map((e) => [e.exam_id, e.total_score]));   // 滿分，用來換算得分率
             this.attempts = att.data;
             this.wrong = wrong.data;
             this.chapterStats = chs?.data?.chapters ?? [];
@@ -483,6 +486,7 @@ export class ExamFlow {
         const done = this.attempts.filter((a) => a.status !== "in_progress");
         const latest = done[0];
         const passedCount = done.filter((a) => a.passed === true).length;
+        const trend = this.trendPoints();
         const attemptRows = this.attempts
             .map((a) => {
                 const clickable = a.status !== "in_progress";
@@ -513,12 +517,31 @@ export class ExamFlow {
                 <div class="result-stat-item"><p>已交卷次數</p><span>${done.length} 次</span></div>
                 <div class="result-stat-item"><p>及格次數</p><span style="color:#63ff7f">${passedCount} 次</span></div>
             </div>
+            ${trend.length ? `<h4 class="rs-h">成績趨勢（得分率 %）</h4><div class="ch-card" id="rsTrend"></div>` : ""}
             ${this.chapterHtml()}
             <h4 class="rs-h">作答紀錄（點一筆看逐題解析）</h4>
             ${attemptRows || `<p class="rs-empty">還沒有作答紀錄</p>`}
             <h4 class="rs-h">錯題本</h4>
             ${wrongRows || `<p class="rs-empty">${this.attempts.length ? "目前沒有可檢視的錯題（考卷結束後才會出現）" : "太棒了！目前沒有錯題紀錄"}</p>`}
             ${this.bookmarkHtml()}`;
+        if (trend.length) trendLine(this.$("rsTrend"), trend);
+    }
+
+    /** 成績趨勢的資料：已評分的作答，由舊到新；換算成得分率，滿分不同的考卷才能一起比較 */
+    trendPoints() {
+        return this.attempts
+            .filter((a) => a.status === "graded" && this.examTotals.get(a.exam.exam_id) > 0)
+            .map((a) => {
+                const total = this.examTotals.get(a.exam.exam_id);
+                return {
+                    label: `${a.exam.title} 第 ${a.attempt_no} 次`,
+                    date: formatDateTime(a.submitted_at),
+                    pct: Math.round((a.total_score / total) * 100),
+                    note: `${formatScore(a.total_score)}／${formatScore(total)} 分`,
+                    at: a.submitted_at,
+                };
+            })
+            .sort((x, y) => (x.at < y.at ? -1 : 1));
     }
 
     /** 章節掌握度（F-15）：只算考卷結束、可以看解析的題目，由弱到強 */

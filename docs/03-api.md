@@ -684,9 +684,9 @@ body 可選，帶入最後尚未暫存的答案（逾時後送來的答案會被
 
 **統計（F-15）**
 
-- `GET /exams/{id}/stats`：除 §3.11 的欄位外，還有 `total_points`、`pass_score`、`pending_attempts`（還在等評分、未納入統計）、`in_progress_attempts`、`distribution_basis`（`percent_of_total_points`）。沒有任何已批改作答時，`avg_score`、`max_score`、`min_score`、`pass_rate` 為 `null`。
+- `GET /exams/{id}/stats`：除 §3.11 的欄位外，還有 `total_points`、`pass_score`、`pending_attempts`（還在等評分、未納入統計）、`in_progress_attempts`、`distribution_basis`（`percent_of_total_points`）、`histogram`（畫成績分布圖用：10 個區間 `{from, to, count}`，依得分率每 10% 一格，最後一格是 90～100）。沒有任何已批改作答時，`avg_score`、`max_score`、`min_score`、`pass_rate` 為 `null`。
 - `GET /courses/{id}/stats/questions?exam_id=&chapter_id=`：`[{question_id, type, content, chapter, answered, correct, correct_rate}]`，由低到高，有分頁。
-- `GET /courses/{id}/stats/chapters` 與 `GET /me/stats/chapters?course_id=`：`{ course_id, chapters: [{chapter_id, name, total, correct, correct_rate}] }`，由低到高；個人版多一個 `course`，且只納入已可檢視解析的考卷。
+- `GET /courses/{id}/stats/chapters?exam_id=` 與 `GET /me/stats/chapters?course_id=`：`{ course_id, chapters: [{chapter_id, name, total, correct, correct_rate}] }`，由低到高；個人版多一個 `course`，且只納入已可檢視解析的考卷。`exam_id` 選填，只看某份考卷；不是這門課的考卷回 `404`。
 
 **收藏與錯題本（F-16）**
 

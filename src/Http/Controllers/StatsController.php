@@ -34,7 +34,7 @@ final class StatsController
     /** GET /courses/{course_id}/stats/chapters */
     public function courseChapters(Request $request): Response
     {
-        return Response::ok($this->service->courseChapters(Auth::user(), Validator::id($request->params['course_id'] ?? null)));
+        return Response::ok($this->service->courseChapters(Auth::user(), Validator::id($request->params['course_id'] ?? null), $request->query));
     }
 
     /** GET /me/stats/chapters */
