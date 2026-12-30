@@ -1,4 +1,5 @@
 import { api, describeError } from "../api.js";
+import { trendLine } from "./charts.js";
 import { esc, formatDateTime, formatScore, toast, withBusy, confirmBox } from "./dom.js";
 
 const TYPE_LABEL = { single: "單選題", multiple: "多選題", truefalse: "是非題", short: "簡答題" };
@@ -12,6 +13,9 @@ function passBadge(passed) {
     return `<span class="rs-badge wait">待評分</span>`;
 }
 
+const TYPING_DELAY = 800;     // 簡答題：停止打字多久後自動儲存
+const RETRY_DELAY = 5000;     // 自動儲存失敗後多久再試一次
+
 /**
  * 考試清單（鉛筆）→ 作答 → 交卷結果，以及成績與解析（書本）。
  * 所有規則（時間、次數、答案可見度）都以後端回應為準：這裡只負責顯示與送出。
@@ -24,7 +28,7 @@ export class ExamFlow {
             "beforeend",
             `
             <div id="examSelectModal" class="quiz-modal-overlay">
-                <div class="quiz-box" style="width: 480px;">
+                <div class="quiz-box quiz-list">
                     <h3 id="examSelectTitle">選擇考試場次</h3>
                     <div id="examListContainer" class="exam-list"></div>
                     <div class="modal-actions" style="margin-top: 20px;">
@@ -37,10 +41,11 @@ export class ExamFlow {
                 <div class="quiz-box quiz-wide">
                     <div class="quiz-head">
                         <h3 id="quizSubjectTitle">線上測驗</h3>
+                        <span id="quizSaveState" class="quiz-save" role="status"></span>
                         <span id="quizTimer" class="quiz-timer" aria-live="off">--:--</span>
                     </div>
                     <div id="quizContainer"></div>
-                    <div class="modal-actions" id="quizActions" style="margin-top: 20px;">
+                    <div class="modal-actions quiz-actions" id="quizActions" style="margin-top: 20px;">
                         <button class="btn-cancel" id="closeQuizBtn" type="button">先離開（可稍後繼續）</button>
                         <button class="btn-cancel" id="prevQuizBtn" type="button">上一題</button>
                         <button class="btn-confirm" id="nextQuizBtn" type="button">下一題</button>
@@ -67,8 +72,13 @@ export class ExamFlow {
         this.$("nextQuizBtn").addEventListener("click", () => this.onNext());
 
         const qc = this.$("quizContainer");
-        qc.addEventListener("change", (e) => this.onAnswerInput(e));
-        qc.addEventListener("input", (e) => e.target.matches("textarea") && this.onAnswerInput(e));
+        qc.addEventListener("change", (e) => this.onAnswerInput(e, 0));
+        qc.addEventListener("input", (e) => e.target.matches("textarea") && this.onAnswerInput(e, TYPING_DELAY));
+        window.addEventListener("pagehide", () => this.saveBeforeUnload());
+        window.addEventListener("online", () => this.isWorking() && this.dirtyQuestions().length && this.autoSave());
+        window.addEventListener("beforeunload", (e) => {
+            if (this.saveFailed && this.isWorking() && this.dirtyQuestions().length) e.preventDefault();   // 真的存不進去時才攔住使用者
+        });
         qc.addEventListener("click", (e) => {
             const chip = e.target.closest("[data-goto]");
             if (chip) this.go(Number(chip.dataset.goto));
@@ -166,7 +176,11 @@ export class ExamFlow {
         this.qIndex = 0;
         this.finished = false;
         this.answers = {};
-        this.saved = {};
+        this.saved = {};             // 後端已經有的答案（JSON 字串），用來判斷有沒有還沒存的修改
+        this.saveFailed = false;
+        this.saveChain = Promise.resolve();
+        clearTimeout(this.saveTimer);
+        this.setSaveState("");
         for (const q of payload.questions) {
             this.answers[q.question_id] = { option_ids: [...q.answer.option_ids], answer_text: q.answer.answer_text ?? "" };
             this.saved[q.question_id] = JSON.stringify(this.payloadOf(q));
@@ -197,6 +211,11 @@ export class ExamFlow {
 
     get question() {
         return this.attempt.questions[this.qIndex];
+    }
+
+    /** 作答進行中（視窗開著、還沒交卷） */
+    isWorking() {
+        return Boolean(this.attempt) && !this.finished && this.$("quizModal").classList.contains("active");
     }
 
     payloadOf(q) {
@@ -237,7 +256,8 @@ export class ExamFlow {
         this.$("prevQuizBtn").disabled = this.qIndex === 0;
     }
 
-    onAnswerInput(e) {
+    /** @param {number} delay 幾毫秒後自動儲存（選擇題立刻存，簡答題等停止打字） */
+    onAnswerInput(e, delay) {
         const q = this.question;
         const a = this.answers[q.question_id];
         if (q.type === "short") {
@@ -246,26 +266,98 @@ export class ExamFlow {
             a.option_ids = [...this.$("quizContainer").querySelectorAll("input[name=quizOption]:checked")].map((i) => Number(i.value));
         }
         this.$("quizContainer").querySelector(`[data-goto="${this.qIndex}"]`)?.classList.toggle("done", this.isAnswered(q));
+        this.scheduleSave(delay);
     }
 
-    /** 把目前這題存到後端（沒改過就不送）。回傳 false 代表存失敗，不應該離開這一題。 */
-    async saveCurrent() {
-        const q = this.question;
-        const body = this.payloadOf(q);
-        const json = JSON.stringify(body);
-        if (json === this.saved[q.question_id]) return true;
-        try {
-            await api.saveAnswer(this.attempt.attempt_id, q.question_id, body);
-            this.saved[q.question_id] = json;
-            return true;
-        } catch (err) {
-            if (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_EDITABLE") {
-                await this.submit({ timeUp: true });
-                return false;
+    // ---------------------------------------------------------------- 自動儲存
+
+    setSaveState(state) {
+        const el = this.$("quizSaveState");
+        el.dataset.state = state;
+        el.textContent = { pending: "尚未儲存…", saving: "儲存中…", saved: "✓ 已自動儲存", error: "⚠ 尚未存成功，會自動重試" }[state] ?? "";
+    }
+
+    dirtyQuestions() {
+        return this.attempt.questions.filter((q) => JSON.stringify(this.payloadOf(q)) !== this.saved[q.question_id]);
+    }
+
+    scheduleSave(delay) {
+        clearTimeout(this.saveTimer);
+        if (this.finished) return;
+        if (!this.dirtyQuestions().length) {                 // 改回原本的答案：沒有東西要存
+            if (!this.saveFailed && this.$("quizSaveState").dataset.state === "pending") this.setSaveState("saved");
+            return;
+        }
+        if (!this.saveFailed) this.setSaveState("pending");
+        this.saveTimer = setTimeout(() => this.autoSave(), delay);
+    }
+
+    async autoSave() {
+        clearTimeout(this.saveTimer);
+        const attempt = this.attempt;
+        const result = await this.saveDirty();
+        if (this.attempt !== attempt || !this.isWorking()) return;
+        if (result === "expired") return this.submit({ timeUp: true });
+        if (result === "error") {
+            clearTimeout(this.saveTimer);
+            this.saveTimer = setTimeout(() => this.autoSave(), RETRY_DELAY);
+        }
+    }
+
+    /**
+     * 把所有還沒存的答案送到後端。請求一個接一個送（排隊），才不會較舊的答案較晚到、蓋掉新的。
+     * @returns {Promise<"ok"|"error"|"expired">}
+     */
+    saveDirty() {
+        const { attempt, answers, saved } = this;
+        const run = async () => {
+            if (this.attempt !== attempt || this.answers !== answers) return "ok";      // 已經換成另一次作答
+            for (const q of this.dirtyQuestions()) {
+                const body = this.payloadOf(q);
+                const json = JSON.stringify(body);
+                this.setSaveState("saving");
+                try {
+                    await api.saveAnswer(attempt.attempt_id, q.question_id, body);
+                    saved[q.question_id] = json;
+                } catch (err) {
+                    this.lastSaveError = err;
+                    if (err.code === "ATTEMPT_EXPIRED" || err.code === "ATTEMPT_NOT_EDITABLE") return "expired";
+                    if (this.attempt === attempt) {
+                        this.saveFailed = true;
+                        this.setSaveState("error");
+                    }
+                    return "error";
+                }
+                if (this.attempt !== attempt) return "ok";
             }
-            toast(`答案沒有存成功：${describeError(err)}`, "error");
+            this.saveFailed = false;
+            if (this.$("quizSaveState").dataset.state) this.setSaveState(this.dirtyQuestions().length ? "pending" : "saved");
+            return "ok";
+        };
+        const result = this.saveChain.then(run);
+        this.saveChain = result.catch(() => {});
+        return result;
+    }
+
+    /** 重新整理或關掉分頁：等不到排隊了，直接把還沒存的答案送出去（keepalive） */
+    saveBeforeUnload() {
+        if (!this.isWorking()) return;
+        clearTimeout(this.saveTimer);
+        for (const q of this.dirtyQuestions()) api.saveAnswer(this.attempt.attempt_id, q.question_id, this.payloadOf(q)).catch(() => {});
+    }
+
+    /** 馬上存（沒改過就不送），換題、離開、交卷前都會呼叫。回傳 false 代表存失敗，不應該離開這一題。 */
+    async saveCurrent() {
+        clearTimeout(this.saveTimer);
+        const result = await this.saveDirty();
+        if (result === "ok") return true;
+        if (result === "expired") {
+            await this.submit({ timeUp: true, force: true });
             return false;
         }
+        toast(`答案沒有存成功：${describeError(this.lastSaveError)}`, "error");
+        this.scheduleSave(RETRY_DELAY);
+        return false;
     }
 
     async go(index) {
@@ -287,8 +379,9 @@ export class ExamFlow {
         return this.submit({});
     }
 
-    async submit({ timeUp }) {
-        if (this.finished || this.submitting) return;
+    /** force：交卷過程中才發現已經逾時，要接手改成「時間到」的交卷 */
+    async submit({ timeUp, force = false }) {
+        if (this.finished || (this.submitting && !force)) return;
         this.submitting = true;
         const btn = this.$("nextQuizBtn");
         try {
@@ -296,20 +389,21 @@ export class ExamFlow {
                 if (!(await this.saveCurrent())) return;
                 const blank = this.attempt.questions.filter((q) => !this.isAnswered(q)).length;
                 const msg = blank ? `還有 ${blank} 題沒作答，確定要交卷嗎？` : "確定要交卷嗎？交卷後就不能再修改答案。";
-                if (!(await confirmBox(msg))) return;
+                if (!(await confirmBox(msg))) {
+                    if (performance.now() >= this.deadline) await this.submit({ timeUp: true, force: true });   // 確認視窗開著時時間到了
+                    return;
+                }
             } else {
                 // 時間到：能存就存（後端有幾秒寬限），失敗也沒關係，直接交卷
-                try {
-                    const q = this.question;
-                    if (JSON.stringify(this.payloadOf(q)) !== this.saved[q.question_id]) await api.saveAnswer(this.attempt.attempt_id, q.question_id, this.payloadOf(q));
-                } catch {
-                    /* 逾時後只採計已暫存的答案 */
-                }
+                clearTimeout(this.saveTimer);
+                await Promise.race([this.saveDirty(), new Promise((r) => setTimeout(r, 3000))]);
             }
             btn.disabled = true;
             const { data } = await api.submit(this.attempt.attempt_id);
             this.finished = true;
             clearInterval(this.timer);
+            clearTimeout(this.saveTimer);
+            this.setSaveState("");
             this.showSummary(data, timeUp);
             this.hooks.onChanged(this.course.course_id);
         } catch (err) {
@@ -348,8 +442,12 @@ export class ExamFlow {
 
     async leaveQuiz() {
         if (!this.finished && this.attempt) {
+            if (!(await this.saveCurrent())) {
+                if (this.finished) return;       // 剛好逾時：已經自動交卷，留在成績畫面
+                if (!(await confirmBox("最後的答案還沒存成功，現在離開會遺失這些修改。確定要離開嗎？", { okText: "仍要離開", danger: true }))) return;
+            }
             clearInterval(this.timer);
-            await this.saveCurrent();
+            clearTimeout(this.saveTimer);
             toast("作答還在進行中（計時不會暫停），可以從考試清單繼續", "info", 5000);
             this.hooks.onChanged(this.course.course_id);
         }
@@ -365,12 +463,14 @@ export class ExamFlow {
         box.innerHTML = `<p class="rs-empty">載入中…</p>`;
         this.$("resultModal").classList.add("active");
         try {
-            const [att, wrong, chs, bms] = await Promise.all([
+            const [att, wrong, chs, bms, exams] = await Promise.all([
                 api.myAttempts({ course_id: course.course_id, per_page: 100 }),
                 api.wrongQuestions({ course_id: course.course_id, per_page: 50 }),
                 api.myChapterStats({ course_id: course.course_id }).catch(() => null),
                 api.bookmarks({ course_id: course.course_id, per_page: 100 }).catch(() => ({ data: [] })),
+                api.exams({ course_id: course.course_id, per_page: 100 }).catch(() => ({ data: [] })),
             ]);
+            this.examTotals = new Map(exams.data.map((e) => [e.exam_id, e.total_score]));   // 滿分，用來換算得分率
             this.attempts = att.data;
             this.wrong = wrong.data;
             this.chapterStats = chs?.data?.chapters ?? [];
@@ -386,6 +486,7 @@ export class ExamFlow {
         const done = this.attempts.filter((a) => a.status !== "in_progress");
         const latest = done[0];
         const passedCount = done.filter((a) => a.passed === true).length;
+        const trend = this.trendPoints();
         const attemptRows = this.attempts
             .map((a) => {
                 const clickable = a.status !== "in_progress";
@@ -416,12 +517,31 @@ export class ExamFlow {
                 <div class="result-stat-item"><p>已交卷次數</p><span>${done.length} 次</span></div>
                 <div class="result-stat-item"><p>及格次數</p><span style="color:#63ff7f">${passedCount} 次</span></div>
             </div>
+            ${trend.length ? `<h4 class="rs-h">成績趨勢（得分率 %）</h4><div class="ch-card" id="rsTrend"></div>` : ""}
             ${this.chapterHtml()}
             <h4 class="rs-h">作答紀錄（點一筆看逐題解析）</h4>
             ${attemptRows || `<p class="rs-empty">還沒有作答紀錄</p>`}
             <h4 class="rs-h">錯題本</h4>
             ${wrongRows || `<p class="rs-empty">${this.attempts.length ? "目前沒有可檢視的錯題（考卷結束後才會出現）" : "太棒了！目前沒有錯題紀錄"}</p>`}
             ${this.bookmarkHtml()}`;
+        if (trend.length) trendLine(this.$("rsTrend"), trend);
+    }
+
+    /** 成績趨勢的資料：已評分的作答，由舊到新；換算成得分率，滿分不同的考卷才能一起比較 */
+    trendPoints() {
+        return this.attempts
+            .filter((a) => a.status === "graded" && this.examTotals.get(a.exam.exam_id) > 0)
+            .map((a) => {
+                const total = this.examTotals.get(a.exam.exam_id);
+                return {
+                    label: `${a.exam.title} 第 ${a.attempt_no} 次`,
+                    date: formatDateTime(a.submitted_at),
+                    pct: Math.round((a.total_score / total) * 100),
+                    note: `${formatScore(a.total_score)}／${formatScore(total)} 分`,
+                    at: a.submitted_at,
+                };
+            })
+            .sort((x, y) => (x.at < y.at ? -1 : 1));
     }
 
     /** 章節掌握度（F-15）：只算考卷結束、可以看解析的題目，由弱到強 */

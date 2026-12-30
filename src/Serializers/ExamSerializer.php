@@ -27,6 +27,8 @@ final class ExamSerializer
             'end_time'         => Dates::iso($row['end_time']),
             'pass_score'       => (float) $row['pass_score'],
             'max_attempts'     => (int) $row['max_attempts'],
+            'shuffle_questions' => (bool) $row['shuffle_questions'],
+            'shuffle_options'  => (bool) $row['shuffle_options'],
             'question_count'   => (int) $row['question_count'],
             'total_score'      => (float) $row['total_score'],
             'created_at'       => Dates::iso($row['created_at']),

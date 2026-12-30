@@ -1,4 +1,5 @@
 /** 題目 CSV 匯入：解析檔案、轉成後端的匯入格式，並產生範本。 */
+import { csvBlob } from "./csvExport.js";
 
 export const TEMPLATE_HEADERS = ["章節", "題型", "題目", "難度", "選項A", "選項B", "選項C", "選項D", "選項E", "選項F", "正確答案", "解析", "標籤"];
 
@@ -9,13 +10,8 @@ export const TEMPLATE_ROWS = [
     ["第二章", "簡答", "請說明正規化的目的。", "困難", "", "", "", "", "", "", "", "減少資料重複與更新異常", ""],
 ];
 
-const csvCell = (v) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-
 /** 範本 Blob（UTF-8 + BOM，Excel 直接開得起來） */
-export function templateBlob() {
-    const lines = [TEMPLATE_HEADERS, ...TEMPLATE_ROWS].map((r) => r.map(csvCell).join(","));
-    return new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
-}
+export const templateBlob = () => csvBlob([TEMPLATE_HEADERS, ...TEMPLATE_ROWS]);
 
 /** 讀檔：先當 UTF-8，不行就當 Big5（台灣 Excel 另存的 CSV 常是 Big5） */
 export async function readCsvFile(file) {

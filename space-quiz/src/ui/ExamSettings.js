@@ -10,8 +10,10 @@ function toLocalInput(iso) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+const FLAGS = ["shuffle_questions", "shuffle_options"];
+
 /**
- * 考卷設定（F-08、F-10）：標題、限時、及格分、可作答次數、開放時段。
+ * 考卷設定（F-08、F-10、F-31）：標題、限時、及格分、可作答次數、開放時段、題目與選項亂序。
  * 草稿全部可改；已發佈只能改標題與延長結束時間；已關閉只能改標題。只送出有改動的欄位。
  */
 export class ExamSettings {
@@ -35,6 +37,11 @@ export class ExamSettings {
                             <label>開始時間（不填＝立即開放）<input name="start_time" type="datetime-local" /></label>
                             <label>結束時間（不填＝不限）<input name="end_time" type="datetime-local" /></label>
                         </div>
+                        <fieldset class="es-checks">
+                            <legend>防止互相抄答案（每位學生看到的順序不同）</legend>
+                            <label><input name="shuffle_questions" type="checkbox" /> 題目順序隨機</label>
+                            <label><input name="shuffle_options" type="checkbox" /> 選項順序隨機（是非題除外）</label>
+                        </fieldset>
                         <p id="esErr" class="qe-error" role="alert"></p>
                         <div class="modal-actions">
                             <button type="button" class="btn-cancel" id="esCancel">取消</button>
@@ -72,10 +79,15 @@ export class ExamSettings {
                 max_attempts: String(e.max_attempts ?? 1),
                 start_time: toLocalInput(e.start_time),
                 end_time: toLocalInput(e.end_time),
+                shuffle_questions: Boolean(e.shuffle_questions),
+                shuffle_options: Boolean(e.shuffle_options),
             };
-            for (const [k, v] of Object.entries(this.orig)) this.form.elements[k].value = v;
+            for (const [k, v] of Object.entries(this.orig)) {
+                if (FLAGS.includes(k)) this.form.elements[k].checked = v;
+                else this.form.elements[k].value = v;
+            }
             document.getElementById("esTitle").textContent = `【${e.title}】考卷設定`;
-            const locked = e.status === "draft" ? [] : e.status === "published" ? ["duration_min", "pass_score", "max_attempts", "start_time"] : ["duration_min", "pass_score", "max_attempts", "start_time", "end_time"];
+            const locked = e.status === "draft" ? [] : e.status === "published" ? ["duration_min", "pass_score", "max_attempts", "start_time", ...FLAGS] : ["duration_min", "pass_score", "max_attempts", "start_time", "end_time", ...FLAGS];
             for (const k of Object.keys(this.orig)) this.form.elements[k].disabled = locked.includes(k);
             document.getElementById("esNote").textContent =
                 e.status === "draft" ? "草稿可以改所有設定。"
@@ -93,6 +105,10 @@ export class ExamSettings {
         const body = {};
         for (const k of Object.keys(this.orig)) {
             if (f[k].disabled) continue;
+            if (FLAGS.includes(k)) {
+                if (f[k].checked !== this.orig[k]) body[k] = f[k].checked;
+                continue;
+            }
             const v = f[k].value.trim();
             if (v === this.orig[k]) continue;
             if (k === "title") body.title = v;

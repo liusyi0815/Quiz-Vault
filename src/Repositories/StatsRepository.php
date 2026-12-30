@@ -79,9 +79,15 @@ final class StatsRepository
         return [$stmt->fetchAll(), (int) $count->fetchColumn()];
     }
 
-    /** 班級各章節的答對率（由低到高） */
-    public function chapterRatesForCourse(int $courseId): array
+    /** 班級各章節的答對率（由低到高）；給 $examId 就只算那一份考卷 */
+    public function chapterRatesForCourse(int $courseId, ?int $examId = null): array
     {
+        $params = ['course' => $courseId];
+        $examSql = '';
+        if ($examId !== null) {
+            $examSql = ' AND ea.exam_id = :exam';
+            $params['exam'] = $examId;
+        }
         $stmt = Database::connection()->prepare(
             "SELECT c.chapter_id, c.name, COUNT(*) AS total, SUM(aa.is_correct = 1) AS correct,
                     ROUND(100 * AVG(aa.is_correct = 1), 1) AS correct_rate
@@ -89,11 +95,11 @@ final class StatsRepository
              JOIN exam_attempts ea ON ea.attempt_id = aa.attempt_id AND ea.status = 'graded'
              JOIN questions q ON q.question_id = aa.question_id
              JOIN chapters c ON c.chapter_id = q.chapter_id
-             WHERE c.course_id = :course
+             WHERE c.course_id = :course{$examSql}
              GROUP BY c.chapter_id, c.name
              ORDER BY correct_rate ASC, c.chapter_id ASC"
         );
-        $stmt->execute(['course' => $courseId]);
+        $stmt->execute($params);
         return $stmt->fetchAll();
     }
 

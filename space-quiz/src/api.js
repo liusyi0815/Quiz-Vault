@@ -38,7 +38,7 @@ function toQuery(query) {
     return s ? `?${s}` : "";
 }
 
-async function request(method, path, { body, query, retryCsrf = true } = {}) {
+async function request(method, path, { body, query, retryCsrf = true, keepalive = false } = {}) {
     const headers = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (method !== "GET" && csrfToken) headers["X-CSRF-Token"] = csrfToken;
@@ -49,6 +49,7 @@ async function request(method, path, { body, query, retryCsrf = true } = {}) {
             method,
             headers,
             credentials: "same-origin",
+            keepalive,
             body: body === undefined ? undefined : JSON.stringify(body),
         });
     } catch {
@@ -77,7 +78,7 @@ async function request(method, path, { body, query, retryCsrf = true } = {}) {
         // CSRF token 不見了（例如 session 重建）：重新取一次再重試一次
         if (res.status === 403 && e.code === "CSRF_FAILED" && retryCsrf) {
             await api.me();
-            return request(method, path, { body, query, retryCsrf: false });
+            return request(method, path, { body, query, retryCsrf: false, keepalive });
         }
         if (res.status === 401 && !path.startsWith("/auth/") && path !== "/me") {
             apiEvents.dispatchEvent(new Event("unauthenticated"));
@@ -204,7 +205,8 @@ export const api = {
     exams: (query) => request("GET", "/exams", { query }),
     startAttempt: (examId) => request("POST", `/exams/${examId}/attempts`),
     getAttempt: (attemptId) => request("GET", `/attempts/${attemptId}`),
-    saveAnswer: (attemptId, questionId, body) => request("PUT", `/attempts/${attemptId}/answers/${questionId}`, { body }),
+    /** keepalive：即使使用者立刻重新整理或關掉分頁，瀏覽器也會把這個請求送完 */
+    saveAnswer: (attemptId, questionId, body) => request("PUT", `/attempts/${attemptId}/answers/${questionId}`, { body, keepalive: true }),
     submit: (attemptId) => request("POST", `/attempts/${attemptId}/submit`),
     result: (attemptId) => request("GET", `/attempts/${attemptId}/result`),
     myAttempts: (query) => request("GET", "/me/attempts", { query }),

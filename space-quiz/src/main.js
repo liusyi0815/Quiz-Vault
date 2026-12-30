@@ -27,6 +27,8 @@ const renderer =
 
     });
 
+// 手機螢幕的像素密度高，用 1 倍畫會糊；但最多 1.5 倍，太高會耗電、變慢
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(
 
     window.innerWidth,
@@ -62,7 +64,10 @@ window.addEventListener(
         if (event.key === "Escape") {
             const overlays = document.querySelectorAll(".modal-overlay.active, .quiz-modal-overlay.active");
             if (overlays.length) {
-                overlays[overlays.length - 1].classList.remove("active");
+                const top = overlays[overlays.length - 1];
+                // 作答視窗要走「先離開」的流程（存好答案、停止計時），不能只是把畫面藏起來
+                if (top.id === "quizModal") document.getElementById("closeQuizBtn").click();
+                else top.classList.remove("active");
                 event.preventDefault();
                 return;
             }
@@ -105,6 +110,23 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (activeRole) (activeRole === "teacher" ? teacherScene : mainScene).onResize();
+});
+
+// 觸控：在星空上左右滑動切換星球（往左滑＝下一顆）。只認單指、起點在 3D 畫面上的滑動。
+let swipe = null;
+renderer.domElement.addEventListener("pointerdown", (e) => {
+    swipe = e.pointerType === "mouse" || !e.isPrimary ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+});
+renderer.domElement.addEventListener("pointercancel", () => (swipe = null));
+renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!swipe || !e.isPrimary) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y, ms = performance.now() - swipe.t;
+    swipe = null;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5 || ms > 800) return;
+    const sc = activeRole === "teacher" ? teacherScene : activeRole === "student" ? mainScene : null;
+    if (dx < 0) sc?.nextPlanet();
+    else sc?.previousPlanet();
 });
 
 // ---------------------------------------------------------------- 登入流程

@@ -189,6 +189,8 @@ check('考卷統計 → 200', $r[0] === 200, why($r));
 check('只納入已批改的 3 次作答（s5 的簡答還沒評，不算）', ($d['attempts'] ?? 0) === 3 && ($d['pending_attempts'] ?? 0) === 1, json_encode($d));
 check('平均 53.33、最高 90、最低 20、及格率 33.3', abs(($d['avg_score'] ?? 0) - 53.33) < 0.01 && ($d['max_score'] ?? 0) == 90 && ($d['min_score'] ?? 0) == 20 && abs(($d['pass_rate'] ?? 0) - 33.3) < 0.01, json_encode($d));
 check('分數分佈：0-59 有 2 人、60-79 有 0 人、80-100 有 1 人', array_column($d['distribution'] ?? [], 'count', 'range') === ['0-59' => 2, '60-79' => 0, '80-100' => 1], json_encode($d['distribution'] ?? null));
+check('每 10% 一格的分布：20、50、90 分各 1 人，合計等於作答數', count($d['histogram'] ?? []) === 10 && array_sum(array_column($d['histogram'], 'count')) === 3
+    && $d['histogram'][2]['count'] === 1 && $d['histogram'][9] === ['from' => 90, 'to' => 100, 'count' => 1], json_encode($d['histogram'] ?? null));
 check('附上配分總和 100 與及格分數 60', ($d['total_points'] ?? 0) == 100 && ($d['pass_score'] ?? 0) == 60);
 check('別的老師看 → 404', $t2->call('GET', "/exams/{$E}/stats")[0] === 404);
 check('學生看 → 403', $s1->call('GET', "/exams/{$E}/stats")[0] === 403);
@@ -215,6 +217,9 @@ $ch = $r[1]['data']['chapters'] ?? [];
 check('班級章節弱點：第二章 33.3% 在前、第一章 55.6% 在後', $r[0] === 200 && array_column($ch, 'chapter_id') === [$c2, $c1]
     && abs($ch[0]['correct_rate'] - 33.3) < 0.01 && abs($ch[1]['correct_rate'] - 55.6) < 0.01 && $ch[1]['total'] === 9 && $ch[1]['correct'] === 5, why($r));
 check('別的老師 → 404；學生 → 403', $t2->call('GET', "/courses/{$A}/stats/chapters")[0] === 404 && $s1->call('GET', "/courses/{$A}/stats/chapters")[0] === 403);
+check('?exam_id 篩選章節：同一份考卷 → 結果相同；沒人作答的考卷 → 空', array_column($t1->call('GET', "/courses/{$A}/stats/chapters?exam_id={$E}")[1]['data']['chapters'], 'correct') === [1, 5]
+    && $t1->call('GET', "/courses/{$A}/stats/chapters?exam_id={$Eempty}")[1]['data']['chapters'] === []);
+check('章節的 ?exam_id 不是這門課的考卷 → 404；不是數字 → 400', $t1->call('GET', "/courses/{$A}/stats/chapters?exam_id=99999999")[0] === 404 && $t1->call('GET', "/courses/{$A}/stats/chapters?exam_id=abc")[0] === 400);
 check('別的老師的課沒有作答 → 章節列表為空', ($t2->call('GET', "/courses/{$B}/stats/chapters")[1]['data']['chapters'] ?? null) === []);
 
 $r = $s1->call('GET', "/me/stats/chapters?course_id={$A}");

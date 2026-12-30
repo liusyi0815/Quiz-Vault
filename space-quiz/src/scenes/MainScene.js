@@ -3,12 +3,13 @@ import gsap from "gsap";
 import { Planet } from "../objects/Planet";
 import { Character } from "../objects/Character";
 import { slidePlanets } from "../animations/PlanetSlide";
-import { flyToPlanet } from "../animations/CameraFly";
+import { fitExamCamera, flyToPlanet, placeCornerPlanet } from "../animations/CameraFly";
 import { createFlag, createBook, createPencil } from "../objects/ExamObjects";
 import { api } from "../api";
 import { ExamFlow } from "../ui/ExamFlow";
 import { JoinModal } from "../ui/JoinModal";
 import { ProfileModal } from "../ui/ProfileModal";
+import { SceneNav } from "../ui/SceneNav";
 import { toast } from "../ui/dom";
 
 export class MainScene {
@@ -43,6 +44,17 @@ export class MainScene {
         });
         this.examFlow = new ExamFlow({
             onChanged: (courseId) => this.refreshCourse(courseId),
+        });
+        this.nav = new SceneNav({
+            joinLabel: "加入課程",
+            onJoin: () => this.joinModal.open(),
+            onProfile: () => this.profileModal.open(this.user),
+            onPrev: () => this.previousPlanet(),
+            onNext: () => this.nextPlanet(),
+            tools: [
+                { label: "✏️ 考試清單", onClick: () => this.currentExamPlanet && this.examFlow.openExamList(this.currentExamPlanet.mesh.userData.course) },
+                { label: "📖 成績與解析", onClick: () => this.currentExamPlanet && this.examFlow.openResults(this.currentExamPlanet.mesh.userData.course) },
+            ],
         });
         this.createSubjectHUDDOM();
 
@@ -125,7 +137,7 @@ export class MainScene {
 
     // ---------------------------------------------------------------- 課程 ⇄ 星球
 
-    static TEXTURES = ["/planet1.jpg", "/planet2.jpg", "/planet3.jpg", "/planet4.jpg"];
+    static TEXTURES = ["/planet1.webp", "/planet2.webp", "/planet3.webp", "/planet4.webp"];
 
     async loadCourses() {
         const [courses, exams] = await Promise.all([
@@ -206,8 +218,12 @@ export class MainScene {
         const planet = this.planets.find((p) => p.mesh.userData.course.course_id === courseId);
         if (!planet) return;
         try {
-            const { data } = await api.exams({ course_id: courseId, per_page: 100 });
-            planet.mesh.userData.details = this.summarize(data);
+            // 等級放在課程資料裡，交卷後 XP 會變，兩個都要重新拿
+            const [exams, courses] = await Promise.all([
+                api.exams({ course_id: courseId, per_page: 100 }),
+                api.courses({ mine: 1, per_page: 100 }),
+            ]);
+            planet.mesh.userData.details = this.summarize(courses.data.find((c) => c.course_id === courseId), exams.data);
             this.updateHUD();
         } catch {
             /* HUD 數字晚點再更新也沒關係 */
@@ -215,9 +231,8 @@ export class MainScene {
     }
 
     createJoinPlanet() {
-        // 將加入課程星球移到左上角 (x: -30, y: 20, z: -5)
-        this.joinPlanet = new Planet("加入課程", 0x888888, 0, 2.0, "/join-planet.jpg");
-        this.joinPlanet.mesh.position.set(-20, 15, 0);
+        this.joinPlanet = new Planet("加入課程", 0x888888, 0, 2.0, "/join-planet.webp");
+        placeCornerPlanet(this.joinPlanet.mesh, this.camera);   // 左上角，位置依畫面寬度調整
         this.scene.add(this.joinPlanet.mesh);
     }
 
@@ -268,6 +283,7 @@ export class MainScene {
         // 隱藏 HUD，顯示返回按鈕
         document.getElementById('subjectHUD').style.display = 'none';
         document.getElementById('backGalaxyBtn').classList.add('active');
+        this.nav.setMode("course");
 
         // 在星球上方生成旗幟、書本、鉛筆
         this.examGroup = new THREE.Group();
@@ -315,7 +331,8 @@ export class MainScene {
 
         // 2. 切換 DOM 介面顯示
         document.getElementById('backGalaxyBtn').classList.remove('active');
-        document.getElementById('subjectHUD').style.display = 'block';
+        document.getElementById('subjectHUD').style.display = '';
+        this.nav.setMode("galaxy");
 
         // 3. 取得目前中心星球的位置作為視線焦點，讓相機退回正上方偏遠的完美總覽視角
         const currentPlanet = this.planets[this.currentIndex];
@@ -366,8 +383,10 @@ export class MainScene {
                     <div class="hud-xp-track"><i id="hudXpFill"></i></div>
                     <span id="hudXpText" class="hud-xp-text"></span>
                 </div>
-                <p>可考測驗：<span id="hudExams">-</span> 份</p>
-                <p>平均分數：<span id="hudScore">-</span> 分</p>
+                <div class="hud-stats">
+                    <p>可考測驗：<span id="hudExams">-</span> 份</p>
+                    <p>平均分數：<span id="hudScore">-</span> 分</p>
+                </div>
             </div>
         `;
         document.body.insertAdjacentHTML('beforeend', hudHTML);
@@ -376,6 +395,7 @@ export class MainScene {
 
     // 更新 HUD 顯示內容
     updateHUD() {
+        this.nav.setCount(this.planets.length);
         const currentPlanet = this.planets[this.currentIndex];
         const fill = document.getElementById('hudXpFill');
         const xpText = document.getElementById('hudXpText');
@@ -404,6 +424,7 @@ export class MainScene {
 
     bindEvents() {
         window.addEventListener("mousemove", (event) => {
+            if (!window.matchMedia("(hover: hover)").matches) return;   // 觸控裝置沒有滑入效果，點完會一直亮著
             // 若有彈窗開啟，隱藏提示字樣並中斷 3D Hover
             if (
                 document.querySelector(".modal-overlay.active") ||
@@ -518,6 +539,7 @@ export class MainScene {
         window.addEventListener("click", (event) => {
             // 1. 如果正在播放動畫，直接返回
             if (this.isAnimating) return;
+            if (!(event.target instanceof HTMLCanvasElement)) return;   // 點到按鈕或面板，不要穿透到後面的星球
 
             // 2. 如果點擊的是任何 Modal 內部容器或當前已有 Modal 啟用中，直接返回，避免穿透點擊到 3D 物件
             if (event.target.closest('.modal-box') || event.target.closest('.quiz-box')) return;
@@ -632,6 +654,12 @@ export class MainScene {
         setTimeout(() => {
             this.updateCharacter();
         }, 1000);
+    }
+
+    /** 視窗大小改變（手機轉向、縮放視窗）：重新安排角落的星球與鏡頭 */
+    onResize() {
+        placeCornerPlanet(this.joinPlanet.mesh, this.camera);
+        if (this.isExamMode && !this.isAnimating && this.currentExamPlanet) fitExamCamera(this.camera, this.currentExamPlanet.mesh);
     }
 
     update() {

@@ -181,6 +181,8 @@ CREATE TABLE exams (
   end_time     DATETIME NULL,
   pass_score   DECIMAL(6,2) NOT NULL DEFAULT 60.00,
   max_attempts INT UNSIGNED NOT NULL DEFAULT 1,
+  shuffle_questions TINYINT(1) NOT NULL DEFAULT 0,
+  shuffle_options   TINYINT(1) NOT NULL DEFAULT 0,
   status       ENUM('draft','published','closed') NOT NULL DEFAULT 'draft',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (exam_id),

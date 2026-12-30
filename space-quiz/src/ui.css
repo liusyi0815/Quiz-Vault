@@ -12,7 +12,7 @@
 .app-toast[data-type="success"] { border-color: #63ff7f; }
 
 /* 登入 / 註冊 / 個人檔案 */
-.auth-box, .profile-box, .join-box { text-align: left; max-height: 90vh; overflow-y: auto; }
+.auth-box, .profile-box, .join-box { text-align: left; }
 .auth-box h3, .profile-box h3, .join-box h3 { text-align: center; }
 .auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .auth-tabs button {
@@ -40,7 +40,7 @@
 .modal-box button:disabled, .quiz-box button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* 加入課程 */
-.join-box { width: 420px; }
+.join-box { width: min(484px, calc(100vw - 24px)); }
 .join-box > input[type="search"] { margin-bottom: 12px; }
 .join-results { max-height: 280px; overflow-y: auto; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
 .join-row {
@@ -59,7 +59,8 @@
 .exam-item-card.disabled .exam-item-btn { background: #b9b9b9; }
 
 /* 作答 */
-.quiz-wide { width: min(640px, 92vw); max-height: 90vh; overflow-y: auto; }
+.quiz-wide { width: min(704px, calc(100vw - 24px)); }
+.quiz-list { width: min(544px, calc(100vw - 24px)); }
 .quiz-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .quiz-head h3 { margin: 0 0 15px; }
 .quiz-timer {
@@ -91,7 +92,7 @@
 .summary-note { font-size: 13px; color: #1b1b1b; }
 
 /* 成績與解析 */
-.result-box { color: #1b1b1b; width: min(560px, 92vw); }
+.result-box { color: #1b1b1b; }
 .result-stat-item p { font-size: 14px; color: #aaa; margin: 0; }
 .rs-h { color: #232323; margin: 18px 0 10px; font-size: 16px; }
 .rs-empty { color: #3e3e3e; text-align: center; padding: 14px; margin: 0; }
@@ -118,7 +119,7 @@
 
 /* ---- 老師：編輯考卷題目 ---- */
 .qe-overlay { z-index: 460; }
-.qe-box { width: min(680px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
+.qe-box { width: min(744px, calc(100vw - 24px)); display: flex; flex-direction: column; }
 .qe-body { overflow-y: auto; padding-right: 4px; }
 .qe-sec { margin-bottom: 18px; }
 .qe-sec h4 { margin: 0 0 8px; font-size: 15px; color: #232323; }
@@ -182,12 +183,12 @@
 
 /* 考卷設定 */
 #esModal { z-index: 1000; }
-.es-box { width: min(560px, calc(100vw - 32px)); }
 .es-note { margin: 0 0 12px; color: #444; font-size: 14px; }
 .es-form { display: flex; flex-direction: column; gap: 10px; }
 .es-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #232323; flex: 1 1 140px; }
 .es-form input { padding: 8px 10px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; font-size: 14px; }
 .es-form input:disabled { background: #e3e6e9; color: #777; }
+.es-form > label { flex: none; }
 .es-row { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* 課程設定 */
@@ -252,20 +253,16 @@
 .rs-bm-note input { flex: 1 1 180px; padding: 5px 8px; border-radius: 6px; border: 1px solid #b8c0c8; background: #fff; color: #101820; font-size: 13px; }
 .rs-bm-note .rs-bm-btn { margin-top: 0; }
 
-/* 老師：題目與章節分析 */
+.result-rows { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.result-rows > * { margin-bottom: 0; }
+.exam-item-card > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+/* 視窗都是淺色底：電腦設成深色模式時，輸入框、勾選框和日期選單也要用淺色 */
+.modal-box, .quiz-box, .result-box { color-scheme: light; }
+.result-box input, .result-box select { max-width: 100%; }
+.exam-item-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* 老師：統計圖表 */
 #csModal { z-index: 1000; }
-.cs-row { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em auto; align-items: center; gap: 10px; padding: 4px 0; color: #fff; font-size: 14px; }
-.qe-sec > .cs-row { grid-template-columns: minmax(80px, 28%) 1fr 3.2em auto; padding: 6px 10px; margin-bottom: 4px; border-radius: 8px; background: rgba(47,56,62,.85); }
-.cs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
-.cs-bar i { display: block; height: 100%; background: #63ff7f; }
-.cs-bar i.weak { background: #ff6b81; }
-.cs-pct { font-weight: bold; text-align: right; font-variant-numeric: tabular-nums; }
-.cs-n { color: #c9d1d9; font-size: 12px; white-space: nowrap; }
-.cs-q { padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: rgba(47,56,62,.85); color: #fff; }
-.cs-q-head { display: flex; gap: 6px; align-items: baseline; }
-.cs-q-text { overflow-wrap: anywhere; }
-#csExam { padding: 4px 8px; border-radius: 6px; }
 
 /* ── 統一輸入框互動（登入後淺色介面）──────────────────────────────
    所有 modal／編輯器／設定／評分／收藏的輸入框共用同一種外觀與聚焦行為：
@@ -322,4 +319,170 @@
     outline: none;
     border-color: #2b7de0;
     box-shadow: 0 0 0 3px rgba(43, 125, 224, 0.2);
+}
+
+/* 作答：自動儲存狀態 */
+.quiz-head h3 { flex: 1; min-width: 0; }
+.quiz-save { flex: none; padding: 3px 10px; border-radius: 999px; background: rgba(38, 38, 38, .88); font-size: 13px; color: #e5e7eb; white-space: nowrap; }
+.quiz-save:empty { display: none; }
+.quiz-save[data-state="saved"] { color: #63ff7f; }
+.quiz-save[data-state="error"] { color: #ff8a95; font-weight: bold; }
+
+/* 老師：題庫、亂序設定、成績匯出 */
+.back-btn.bank-btn { left: auto; right: 25px; }
+.qe-actions button[hidden] { display: none; }
+.qe-jump { margin-bottom: 10px; }
+.qe-jump .exam-item-btn { width: auto; }
+.qe-row.qe-off { opacity: .7; }
+.es-checks { margin: 0; padding: 10px 12px; border: 1px solid #c3ccd6; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.es-checks legend { padding: 0 4px; font-size: 13px; color: #232323; }
+.es-form .es-checks label { flex: none; flex-direction: row; align-items: center; gap: 6px; font-size: 14px; }
+.grade-export { align-items: center; margin-bottom: 12px; }
+.grade-export .exam-item-btn { width: auto; }
+
+/* ── 統計圖表（charts.js）────────────────────────────────────────
+   白底、單一藍色；紅色只用來標示「偏低」，而且旁邊一定有數字。 */
+.ch-card { --ch-series: #2b7de0; --ch-weak: #c0392b; --ch-ink: #1b1f24; --ch-ink-2: #55606c; padding: 12px; border-radius: 10px; background: #fff; color: var(--ch-ink); }
+.ch-plot { min-width: 0; overflow: hidden; }
+.ch-plot svg { display: block; }
+.ch-bar { fill: var(--ch-series); }
+.ch-axis { stroke: #aab3bd; stroke-width: 1; }
+.ch-grid { stroke: #e6e9ed; stroke-width: 1; }
+.ch-tick { fill: var(--ch-ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ch-value { fill: var(--ch-ink); font-size: 13px; font-weight: 700; }
+.ch-ref { stroke: var(--ch-ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.ch-ref-label { fill: var(--ch-ink-2); font-size: 12px; font-weight: 700; }
+.ch-line { fill: none; stroke: var(--ch-series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-dot { fill: var(--ch-series); stroke: #fff; stroke-width: 2; }
+.ch-cross { stroke: #aab3bd; stroke-width: 1; opacity: 0; }
+.ch-hit { outline: none; }
+.ch-hit:hover .ch-cross, .ch-hit:focus .ch-cross { opacity: 1; }
+.ch-hit:hover .ch-bar, .ch-hit:focus .ch-bar { fill: #1b64be; }
+.ch-hit:focus-visible [data-mark] { stroke: #101820; stroke-width: 2; }
+.ch-tip {
+    position: fixed; left: 0; top: 0; z-index: 1500; max-width: min(280px, calc(100vw - 16px)); padding: 7px 11px; border-radius: 8px;
+    background: rgba(20, 24, 40, .96); color: #fff; font-size: 13px; line-height: 1.45; pointer-events: none; opacity: 0; transition: opacity .12s;
+}
+.ch-tip.visible { opacity: 1; }
+.ch-tip strong { display: block; font-size: 15px; }
+.ch-tip span { color: #cfd6dd; }
+.ch-table { margin-top: 8px; font-size: 13px; color: var(--ch-ink-2); }
+.ch-table summary { cursor: pointer; width: max-content; padding: 4px 0; }
+.ch-table table { width: 100%; border-collapse: collapse; }
+.ch-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ch-table th, .ch-table td { padding: 5px 6px; text-align: left; border-bottom: 1px solid #e6e9ed; font-variant-numeric: tabular-nums; }
+.ch-table td { color: var(--ch-ink); overflow-wrap: anywhere; }
+.ch-rows { display: flex; flex-direction: column; gap: 4px; }
+.ch-row {
+    display: grid; grid-template-columns: 1fr 3.4em; column-gap: 10px; row-gap: 3px; align-items: center; box-sizing: border-box; width: 100%; padding: 7px 8px;
+    border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ch-ink); font: inherit; font-size: 14px; line-height: 1.45; text-align: left;
+}
+.ch-row-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.ch-row-detail { grid-column: 1 / -1; color: var(--ch-ink-2); font-size: 12px; }
+.ch-track { height: 12px; border-radius: 0 4px 4px 0; background: #e6eef8; overflow: hidden; }
+.ch-track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--ch-series); }
+.ch-track i.weak { background: var(--ch-weak); }
+.ch-row-pct { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+button.ch-row { cursor: pointer; }
+button.ch-row:hover { background: #f1f5fa; }
+.ch-row.current { border-color: var(--ch-series); background: #eaf2fd; }
+.ch-row:focus-visible { outline: 2px solid var(--ch-series); outline-offset: 1px; }
+.ch-loading { opacity: .55; transition: opacity .15s; }
+.ch-filter { align-items: center; color: #232323; font-size: 14px; font-weight: 700; }
+.ch-filter select { flex: 1 1 180px; min-width: 0; max-width: 340px; }
+.ch-kpis { gap: 10px 16px; flex-wrap: wrap; }
+.ch-kpis .result-stat-item span { white-space: nowrap; }
+
+/* ── 手機、平板 ────────────────────────────────────────────────
+   700px 以下：手機；1024px 以下或觸控螢幕：顯示操作按鈕（SceneNav）。 */
+.hud-stats { display: block; }
+.subject-hud h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.scene-nav { display: none; }
+.scene-nav[data-mode="course"] > :not(.nav-tools), .scene-nav[data-mode="galaxy"] > .nav-tools, .scene-nav.single > .nav-arrow { display: none; }
+.top-left-join-btn.nav-profile { left: auto; right: 25px; }
+.nav-arrow {
+    position: fixed; top: 50%; z-index: 100; width: 48px; height: 48px; margin-top: -24px; padding: 0 0 4px; border-radius: 50%; cursor: pointer;
+    border: 2px solid #666; background: rgba(26, 26, 46, .85); color: #fff; font-size: 28px; line-height: 1;
+}
+.nav-arrow.prev { left: 12px; }
+.nav-arrow.next { right: 12px; }
+.nav-tools { position: fixed; left: 0; right: 0; bottom: 24px; z-index: 100; display: flex; justify-content: center; gap: 12px; padding: 0 16px; }
+.nav-tools button {
+    flex: 0 1 200px; min-height: 48px; padding: 0 14px; border-radius: 24px; cursor: pointer;
+    border: 2px solid #aab4b9; background: rgba(26, 26, 46, .9); color: #fff; font: inherit; font-size: 16px; font-weight: bold;
+}
+.nav-arrow:focus-visible, .nav-tools button:focus-visible { outline: 2px solid #89d8ff; outline-offset: 2px; }
+
+@media (max-width: 1024px), (pointer: coarse) {
+    .scene-nav { display: block; }
+}
+/* 觸控螢幕：沒有滑入提示；按鈕加高到好按的大小；輸入框至少 16px，iPhone 點了才不會自動放大畫面 */
+@media (hover: none) {
+    .hover-tooltip { display: none; }
+}
+@media (pointer: coarse) {
+    .exam-item-btn, .rs-bm-btn, .join-row button, .qe-small, .auth-back-role-btn { min-height: 40px; }
+    .modal-actions button, .exam-item-acts button, .auth-submit-btn, .auth-link, .back-btn, .top-left-join-btn { min-height: 44px; }
+    .qe-x, .q-chip { width: 40px; height: 40px; }
+    .rs-bm-btn { padding: 3px 14px; }
+    .qe-chip { min-height: 40px; }
+    .ch-table summary { padding: 10px 0; }
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+    input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+}
+/* 高度不夠時，資訊框改成一列，才不會蓋到星球 */
+@media (max-height: 760px), (max-width: 700px) {
+    .subject-hud { padding: 10px 18px; }
+    .subject-hud h2 { font-size: 18px; margin-bottom: 4px; }
+    .subject-hud p { margin: 2px 0; }
+    .hud-stats { display: flex; flex-wrap: wrap; gap: 0 16px; }
+}
+/* 手機橫向：高度很小，資訊框移到左下角 */
+@media (max-height: 480px) and (orientation: landscape) {
+    /* 登入表單：整張一起捲動，欄位不要擠在中間的小區塊 */
+    .auth-layer .auth-card { overflow-y: auto; }
+    .auth-layer .auth-form, .auth-layer .auth-fields-scroll { flex: none; max-height: none; overflow: visible; }
+    .subject-hud { left: 12px; bottom: 12px; transform: none; min-width: 0; max-width: 36vw; }
+    .nav-tools { bottom: 12px; }
+    .ufo-img { width: 150px; }
+    .role-content { gap: 16px; padding: 12px; }
+    .role-title { font-size: 28px; }
+}
+@media (max-width: 700px) {
+    .auth-layer .auth-title { font-size: 21px; letter-spacing: 1px; white-space: nowrap; }
+    .auth-layer .auth-back-role-btn { white-space: nowrap; }
+    .subject-hud { width: calc(100vw - 32px); max-width: 420px; }
+    .back-btn, .top-left-join-btn { top: 14px; left: 12px; padding: 8px 14px; font-size: 14px; }
+    .back-btn.bank-btn, .top-left-join-btn.nav-profile { left: auto; right: 12px; }
+    .role-title { font-size: 32px; }
+    .ufo-stage { gap: 8px; }
+    .ufo-card { padding: 8px 0; }
+
+    /* 視窗：縮小留白；內容整個一起捲，不要視窗裡再捲一層 */
+    .modal-box, .quiz-box, .result-box { padding: 18px 16px; border-radius: 12px; }
+    .result-box h3, .quiz-box h3 { font-size: 19px; line-height: 1.4; }
+    .result-box:not(.qe-box) .exam-list, .result-rows, .quiz-list .exam-list { max-height: none; overflow: visible; }
+    .result-box:not(.qe-box) > .modal-actions, .quiz-list > .modal-actions { position: sticky; bottom: -18px; z-index: 1; padding: 10px 0; background: #d1d2d4; }
+    .quiz-list > .modal-actions { background: #747676; }
+
+    .exam-item-card { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+    .exam-item-acts { justify-content: flex-start; }
+    .exam-item-card > .exam-item-btn { text-align: center; line-height: 1.6; padding: 8px 12px; box-sizing: border-box; }
+    .course-tools { flex-direction: column; align-items: stretch; }
+
+    .result-stat-card { padding: 12px 8px; gap: 8px; }
+    .result-stat-item span { font-size: 17px; }
+    .ch-kpis { display: grid; grid-template-columns: 1fr 1fr; }
+
+    .quiz-head { flex-wrap: wrap; gap: 6px 10px; margin-bottom: 10px; }
+    .quiz-head h3 { flex: 1 1 100%; margin: 0; }
+    .quiz-timer { margin: 0 0 0 auto; padding: 2px 10px; font-size: 20px; }
+    .quiz-actions { flex-wrap: wrap; }
+    .quiz-actions #closeQuizBtn { order: 3; flex: 1 1 100%; }
+    .question-title { font-size: 17px; }
+
+    .qe-row { flex-wrap: wrap; }
+    .qe-row .qe-text { flex: 1 1 calc(100% - 64px); }
+    .rs-ch { grid-template-columns: 1fr auto; row-gap: 2px; }
+    .rs-ch-name { grid-column: 1 / -1; white-space: normal; }
 }

@@ -8,7 +8,7 @@ use App\Core\Database;
 final class ExamRepository
 {
     private const COLUMNS = 'e.exam_id, e.course_id, e.creator_id, e.title, e.duration_min, e.start_time, e.end_time,
-                             e.pass_score, e.max_attempts, e.status, e.created_at, c.teacher_id, c.name AS course_name';
+                             e.pass_score, e.max_attempts, e.shuffle_questions, e.shuffle_options, e.status, e.created_at, c.teacher_id, c.name AS course_name';
 
     private const TOTALS = '(SELECT COUNT(*) FROM exam_questions eq WHERE eq.exam_id = e.exam_id) AS question_count,
                             (SELECT COALESCE(SUM(eq.score), 0) FROM exam_questions eq WHERE eq.exam_id = e.exam_id) AS total_score';
@@ -172,11 +172,12 @@ final class ExamRepository
     {
         $pdo = Database::connection();
         $pdo->prepare(
-            "INSERT INTO exams (course_id, creator_id, title, duration_min, start_time, end_time, pass_score, max_attempts, status)
-             VALUES (:c, :u, :t, :d, :s, :e, :p, :m, 'draft')"
+            "INSERT INTO exams (course_id, creator_id, title, duration_min, start_time, end_time, pass_score, max_attempts, shuffle_questions, shuffle_options, status)
+             VALUES (:c, :u, :t, :d, :s, :e, :p, :m, :sq, :so, 'draft')"
         )->execute([
             'c' => $courseId, 'u' => $creatorId, 't' => $f['title'], 'd' => $f['duration_min'],
             's' => $f['start_time'], 'e' => $f['end_time'], 'p' => $f['pass_score'], 'm' => $f['max_attempts'],
+            'sq' => $f['shuffle_questions'] ? 1 : 0, 'so' => $f['shuffle_options'] ? 1 : 0,
         ]);
         return (int) $pdo->lastInsertId();
     }
@@ -184,7 +185,12 @@ final class ExamRepository
     /** 只允許更新白名單內的欄位 */
     public function update(int $id, array $fields): void
     {
-        $allowed = array_intersect_key($fields, array_flip(['title', 'duration_min', 'start_time', 'end_time', 'pass_score', 'max_attempts']));
+        $allowed = array_intersect_key($fields, array_flip(['title', 'duration_min', 'start_time', 'end_time', 'pass_score', 'max_attempts', 'shuffle_questions', 'shuffle_options']));
+        foreach (['shuffle_questions', 'shuffle_options'] as $flag) {
+            if (isset($allowed[$flag])) {
+                $allowed[$flag] = $allowed[$flag] ? 1 : 0;                   // PDO 會把 false 送成空字串
+            }
+        }
         if ($allowed === []) {
             return;
         }

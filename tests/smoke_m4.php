@@ -430,6 +430,48 @@ $r = $s5->call('GET', "/attempts/{$AX}/result");
 check('自己還在作答中的作答，看成績 → 409 ATTEMPT_NOT_SUBMITTED', $r[0] === 409 && code($r) === 'ATTEMPT_NOT_SUBMITTED', why($r));
 
 // ======================================================================
+echo "\n[F-31] 題目與選項亂序\n";
+$r = $t1->call('GET', "/exams/{$E9}");
+check('預設不亂序', ($r[1]['data']['shuffle_questions'] ?? null) === false && ($r[1]['data']['shuffle_options'] ?? null) === false, why($r));
+$ids = static fn (array $res): array => array_column($res[1]['data']['questions'] ?? [], 'question_id');
+$AP = $startAs($s4, $s4C, $mkExam($full));
+check('沒開亂序：學生看到考卷原本的順序', $ids($AP) === [$S1, $S2, $M1, $F1, $H1], why($AP));
+
+$items = $full;
+for ($i = 1; $i <= 7; $i++) {                                            // 多放幾題，兩份作答剛好同順序的機率可以忽略
+    $items[] = ['question_id' => $mkQ('single', "SH{$i}", opts(['一', true], ['二', false], ['三', false], ['四', false])), 'score' => 1];
+}
+$original = array_column($items, 'question_id');
+$ES = $mkExam($items, ['shuffle_questions' => true], false);
+$r = $t1->call('PATCH', "/exams/{$ES}", ['shuffle_options' => true], $t1C);
+check('建立與修改都可以設定亂序', ($r[1]['data']['shuffle_questions'] ?? null) === true && ($r[1]['data']['shuffle_options'] ?? null) === true, why($r));
+$r = $t1->call('PATCH', "/exams/{$ES}", ['shuffle_options' => false], $t1C);
+check('可以再關掉', $r[0] === 200 && ($r[1]['data']['shuffle_options'] ?? null) === false, why($r));
+check('不是 true/false → 400', $t1->call('PATCH', "/exams/{$ES}", ['shuffle_options' => 'maybe'], $t1C)[0] === 400);
+$t1->call('PATCH', "/exams/{$ES}", ['shuffle_options' => true], $t1C);
+$t1->call('POST', "/exams/{$ES}/publish", null, $t1C);
+check('發佈後不能再改亂序設定 → 409', $t1->call('PATCH', "/exams/{$ES}", ['shuffle_questions' => false], $t1C)[0] === 409);
+
+$ra = $startAs($s1, $s1C, $ES);
+$rb = $startAs($s3, $s3C, $ES);
+$sa = $ids($ra);
+$same = static function (array $a, array $b): bool { sort($a); sort($b); return $a === $b; };
+check('兩位學生的題目相同、順序不同', $same($sa, $original) && $same($ids($rb), $original) && $sa !== $ids($rb) && $sa !== $original);
+$optOrder = static fn (array $res): array => array_map(static fn (array $q): array => array_column($q['options'], 'option_id'), array_column($res[1]['data']['questions'], null, 'question_id'));
+check('選項順序也不同', array_filter($original, static fn (int $q): bool => $optOrder($ra)[$q] !== $optOrder($rb)[$q]) !== []);
+check('是非題維持「對、錯」', $optOrder($ra)[$F1] === [$opt[$F1]['對'], $opt[$F1]['錯']]);
+$AS = (int) $ra[1]['data']['attempt_id'];
+$r = $s1->call('GET', "/attempts/{$AS}");
+check('重新整理（續答）順序不變', $ids($r) === $sa && $optOrder($r) === $optOrder($ra));
+$put($s1, $s1C, $AS, $S1, $pick($opt[$S1]['甲']));
+$put($s1, $s1C, $AS, $M1, $pick($opt[$M1]['甲'], $opt[$M1]['乙']));
+$s1->call('POST', "/attempts/{$AS}/submit", null, $s1C);
+check('亂序不影響批改', $rowsOf($AS)[$S1] === [1, 20.0] && $rowsOf($AS)[$M1] === [1, 30.0] && $rowsOf($AS)[$S2][0] === 0);
+check('老師看作答維持考卷原順序', array_column($t1->call('GET', "/attempts/{$AS}/result")[1]['data']['answers'] ?? [], 'question_id') === $original);
+$t1->call('POST', "/exams/{$ES}/close", null, $t1C);
+check('學生看解析的順序和作答時一樣', array_column($s1->call('GET', "/attempts/{$AS}/result")[1]['data']['answers'] ?? [], 'question_id') === $sa);
+
+// ======================================================================
 smokeCleanup($pdo);
 $left = (int) $pdo->query("SELECT (SELECT COUNT(*) FROM courses WHERE name LIKE '[smoke]%') + (SELECT COUNT(*) FROM exams WHERE title LIKE '[smoke]%') + (SELECT COUNT(*) FROM users WHERE email LIKE 'smoke+%@example.test') + (SELECT COUNT(*) FROM tags WHERE name LIKE '[smoke]%')")->fetchColumn();
 check('測試資料已清除', $left === 0);
